@@ -1,4 +1,4 @@
-# MYLG VTuber Studio ｜ 一颗摄像头，让你的虚拟角色 开播
+# MYLG VTuber Studio ｜ 一颗摄像头，让你的虚拟角色开播
 
 用普通摄像头驱动 3D 角色，再把画面送进 OBS。MYLG 1.4.3 面向 Windows 直播，随项目提供示例角色、Blender 源文件和 Unity 工程。
 
@@ -24,6 +24,8 @@ py -3.12 -m venv "$app\.venv"
 使用随附 FBX 即可构建。若要重新导出角色或生成独立预览程序，请安装 Blender 并按[开发与操作手册](OC-Live/README.md)调整脚本路径。手册中部分历史测试链接指向本地诊断文件，公开源码包未收录这些记录。多个实例共用 UDP 39540，请一次只运行一个版本。
 
 ## 素材与致谢
+
+- **角色模型**　示例模型由《原神》芙宁娜（Furina）模型修改而来。原角色设计归米哈游所有。本项目为非官方作品。
 
 - 项目由 [JACKjack403](https://github.com/JACKjack403) 整理，基于 MYLG 1.4.3。随附角色的 [Blender 源文件](OC-study/Cardigan/HairChoice/A-Original.blend) 和 [Unity 模型](OC-Live/Assets/OCLive/Avatar.fbx) 来自该版本工程。替换角色时需要适配骨骼和表情绑定。
 - [启动器舞台](OC-Live/Launcher/Stage/)使用角色离线渲染帧和 AI 生成的极光背景，附[背景提示词](OC-Live/Launcher/Stage/Aurora.prompt.txt)。首页截图来自 1.4.3 发布包。
