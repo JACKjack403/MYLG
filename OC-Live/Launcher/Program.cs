@@ -1,0 +1,693 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Threading;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using FilePath = System.IO.Path;
+
+[assembly: AssemblyTitle("MYLG Launcher")]
+[assembly: AssemblyProduct("MYLG")]
+[assembly: AssemblyVersion("1.4.3.0")]
+[assembly: AssemblyDescription("Make You Live Again")]
+
+namespace OCLive
+{
+    sealed partial class Program
+    {
+        readonly string root = FilePath.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        // Keep the established settings location so MYLG can reuse device profiles.
+        readonly string settings = FilePath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OC Live","Launcher.ini");
+        readonly Window win = (Window)XamlReader.Parse(Resource("ui"));
+        readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        readonly int[] rates = PerformanceMode.All.Select(m=>m.CaptureRates[0]).ToArray();
+        readonly int[] outputs = PerformanceMode.All.Select(m=>m.OutputRates[0]).ToArray();
+        int legacyEcoRate=15, classicIndex=1;
+        readonly string[] motionNames = {"上层头发物理","呼吸","自动待机","眼球追踪","五口型","眉毛追踪","微表情","眼睛光效与缩瞳","刘海投影","头发微风","探身与肩颈","衣物惯性"};
+        readonly string[] motionFlags = {"upper-hair","breath","idle","gaze","visemes","brows","micro","eyes","fringe-shadow","wind","lean","cloth"};
+        readonly bool[] motionOn = {true,true,true,true,true,true,true,true,true,true,true,true};
+        string MotionPath { get { return FilePath.ChangeExtension(settings,"motion"); } }
+        int index=1;
+        bool narrow;
+        string selectedKey;
+        List<CameraDevice> cameras;
+        CameraDevice camera;
+        PerformanceMode Mode { get { return PerformanceMode.All[index]; } }
+        static readonly int extremeIndex=Array.IndexOf(PerformanceMode.All,PerformanceMode.Extreme);
+        bool Extreme { get { return Mode==PerformanceMode.Extreme; } }
+        bool UseNarrow { get { return !Extreme && narrow; } }
+        string CollectionName { get { return ObsScene.Collection(UseNarrow,Extreme); } }
+        Process player, tracker;
+        GreenScreen greenScreen;
+        bool stopping, closeAfterStop, playerReady, releasing, windowCheckQueued;
+        DateTime started;
+        TrackerInbox inbox;
+        bool CameraOn { get { return Get<CheckBox>("Camera").IsChecked==true; } }
+        readonly bool review;
+
+        public static string Resource(string name)
+        {
+            using (var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream(name)))
+                return reader.ReadToEnd();
+        }
+        T Get<T>(string name) where T : FrameworkElement { return (T)win.FindName(name); }
+        Button Button(string name) { return Get<Button>(name); }
+        void Text(string name,string value)
+        {
+            var element=Get<TextBlock>(name);
+            if (element.Text!=value) element.Text=value;
+        }
+        void Status(string value,bool error=false)
+        {
+            var text=Get<TextBlock>("Status");
+            if (text.Text!=value) { text.Text=value; text.ToolTip=value; }
+            Get<System.Windows.Shapes.Ellipse>("Dot").Fill=error ? Brushes.LightSalmon : Paint("Mint");
+            Get<Border>("Notice").Visibility=error || player!=null || value!="" ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void Save()
+        {
+            if (review) return;
+            try { WritePreferences(settings); }
+            catch (IOException) { Status("无法保存配置，本次设置仍有效",true); }
+            catch (UnauthorizedAccessException) { Status("配置目录不可写",true); }
+        }
+
+        // Keep all three legacy files readable by older launchers. In particular
+        // the saved narrow flag always belongs to the previous full-portrait mode.
+        void WritePreferences(string path)
+        {
+            Directory.CreateDirectory(FilePath.GetDirectoryName(path));
+            if (!Extreme) classicIndex=index;
+            if (rates[2]<=20) legacyEcoRate=rates[2];
+            File.WriteAllText(path,String.Join(",",classicIndex,selectedKey==null ? "" :
+                Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(selectedKey)),rates[0],legacyEcoRate));
+            File.WriteAllText(FilePath.ChangeExtension(path,"fps"),FrameSettings());
+            string source=FilePath.ChangeExtension(path,"source14");
+            if (!Extreme && (narrow || File.Exists(source))) File.WriteAllText(source,narrow ? "narrow" : "standard");
+            string extra=FilePath.ChangeExtension(path,"extreme141");
+            if (Extreme || File.Exists(extra))
+                File.WriteAllText(extra,String.Join(",",Extreme ? "extreme" : "classic",rates[extremeIndex],outputs[extremeIndex]));
+        }
+
+        void Restore()
+        {
+            if (review || !File.Exists(settings)) return;
+            try { ReadPreferences(settings); }
+            catch (FormatException) { }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        void ReadPreferences(string path)
+        {
+            var values=File.ReadAllText(path).Split(',');
+            int n;
+            if (values.Length!=4) return;
+            if (int.TryParse(values[0],out n) && n>=0 && n<3) classicIndex=index=n;
+            // Old numeric camera choices did not identify the physical device.
+            if (values[1].Length>3)
+                selectedKey=System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(values[1]));
+            if (values[2]=="60") rates[0]=60;
+            if (values[3]=="20") legacyEcoRate=rates[2]=20;
+            string frames=FilePath.ChangeExtension(path,"fps");
+            if (File.Exists(frames)) RestoreFrames(File.ReadAllText(frames));
+            string source=FilePath.ChangeExtension(path,"source14");
+            narrow=File.Exists(source) && File.ReadAllText(source)=="narrow";
+            string extra=FilePath.ChangeExtension(path,"extreme141");
+            if (!File.Exists(extra)) return;
+            var fields=File.ReadAllText(extra).Split(',');
+            int rate,output;
+            if (fields.Length!=3 || (fields[0]!="extreme" && fields[0]!="classic") ||
+                !int.TryParse(fields[1],out rate) || !PerformanceMode.Extreme.CaptureRates.Contains(rate) ||
+                !int.TryParse(fields[2],out output) || !PerformanceMode.Extreme.OutputRates.Contains(output)) return;
+            rates[extremeIndex]=rate;
+            outputs[extremeIndex]=output;
+            if (fields[0]=="extreme") index=extremeIndex;
+        }
+
+        string FrameSettings()
+        {
+            return String.Join(",",rates[1],outputs[1],rates[2],outputs[2]);
+        }
+
+        void RestoreFrames(string saved)
+        {
+            var values=saved.Split(',');
+            if (values.Length!=4) return;
+            for (int i=1;i<=values.Length/2;i++)
+            {
+                var mode=PerformanceMode.All[i];
+                int value;
+                if (int.TryParse(values[2*i-2],out value) && mode.CaptureRates.Contains(value)) rates[i]=value;
+                if (int.TryParse(values[2*i-1],out value) && mode.OutputRates.Contains(value)) outputs[i]=value;
+            }
+        }
+
+        void ScanCameras()
+        {
+            try { cameras=CameraDevice.List(); }
+            catch (System.Runtime.InteropServices.COMException) { cameras=new List<CameraDevice>(); }
+            if (selectedKey==null)
+            {
+                var preferred=cameras.FirstOrDefault(c=>!c.Virtual && !c.Infrared) ?? cameras.FirstOrDefault();
+                if (preferred!=null) selectedKey=preferred.Key;
+            }
+            camera=cameras.FirstOrDefault(c=>c.Key==selectedKey);
+            string label=camera==null ? "请选择摄像头" : camera.Label;
+            SelectProfile();
+            Button("Device").ToolTip=camera==null ? "点击刷新设备列表" : label+" · 点击更换设备";
+        }
+
+        void UpdateSettings()
+        {
+            UpdateCameraControls();
+            if (player==null)
+            {
+                if (camera==null && !review) Status("未连接摄像头，可在面捕菜单中刷新设备",true);
+                else if (Extreme) Status("请在 OBS 选择「MYLG 极限」");
+                else if (camera!=null && camera.Virtual) Status("请确认虚拟摄像头正在输出人脸画面");
+                else Status("");
+            }
+            else if (!CameraOn && tracker==null) Status("角色运行中 · 面捕已关闭");
+        }
+
+        void UpdateCameraControls()
+        {
+            UpdateCalibration();
+            Get<CheckBox>("Camera").IsEnabled=!releasing && !stopping;
+            Button("Device").IsEnabled=!stopping && tracker==null;
+            Button("Preview").Visibility=tracker!=null && !releasing ? Visibility.Visible : Visibility.Collapsed;
+            RefreshStage();
+        }
+
+        void ShowObs()
+        {
+            string folder=review ? FilePath.Combine(root,"diagnostics","v143","test-obs") :
+                FilePath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"obs-studio");
+            try
+            {
+                bool added=ObsScene.Install(folder,UseNarrow,Extreme);
+                string name=CollectionName;
+                string message = added ? "已添加独立场景集合「"+name+"」，包含角色窗口采集和绿幕抠像。" :
+                    "已有「"+name+"」场景集合，已保留你的设置。";
+                if (review) { Status(message); return; }
+                if (Process.GetProcessesByName("obs64").Length!=0)
+                    message+="\n\n请在本次使用结束后重新打开 OBS，让它读取场景。";
+                message+="\n\n在 OBS 的「场景集合」中选择「"+name+"」。游戏画面可以放在角色下方。";
+                if (Extreme) message+="\n\n极限模式使用固定头颈特写，请保持四边裁切为 0。切回其他模式后请选择对应的原场景集合。";
+                else if (UseNarrow) message+="\n\n窄绿幕请保持左右裁切为 0。切回标准绿幕后请使用原场景集合。";
+                MessageBox.Show(win,message,"导入 OBS",MessageBoxButton.OK,MessageBoxImage.Information);
+            }
+            catch (Exception e) { if(review) throw; MessageBox.Show(win,e.Message,"无法导入 OBS"); }
+        }
+
+        void Busy(bool running)
+        {
+            if (open!="Cal") HidePanel();
+            if (greenScreen!=null) greenScreen.Dispose();
+            greenScreen=running ? new GreenScreen(player,QueueWindowCheck) : null;
+            Button("GreenScreen").Visibility=Visibility.Collapsed;
+            Button("Start").IsEnabled=true;
+            UpdateCameraControls();
+        }
+        static bool Running(Process p) { return p!=null && !p.HasExited; }
+        void WatchExit(Process process)
+        {
+            process.Exited+=delegate {
+                win.Dispatcher.BeginInvoke(new Action(delegate {
+                    if (process==player || process==tracker) Tick();
+                }));
+            };
+            process.EnableRaisingEvents=true;
+        }
+        string PlayerArgs()
+        {
+            string args="--mode "+Mode.Id+" --output-fps "+outputs[index]+" -screen-fullscreen 0 -screen-width "+Mode.WindowWidth(UseNarrow)+" -screen-height "+Mode.Height+" --capture-feedback"+(UseNarrow ? " --narrow" : "");
+            for (int i=0;i<motionOn.Length;i++) if (!motionOn[i]) args+=" --no-"+motionFlags[i];
+            return args;
+        }
+        string CaptureArgs()
+        {
+            // Automated launcher tests must never open a physical camera.
+            string source=review ? "Tools\\test_capture.py 39540 40" : "Tools\\capture.py --camera "+camera.Index;
+            return "-u "+source+" --hz "+rates[index]+" --watch-pid "+player.Id+
+                   " --watch-pid "+Process.GetCurrentProcess().Id+" --stop-on-eof"+(motionOn[4] || motionOn[5] || motionOn[6] || motionOn[10]
+                        ? (motionOn[3] ? " --studio" : " --studio --no-gaze") : (motionOn[3] ? "" : " --legacy"))+
+                   " --mouth-level "+mouthLevel+" --profile \""+profilePath+"\"";
+        }
+
+        void Start()
+        {
+            string exe=FilePath.Combine(root,@"Build\Windows\MYLG.exe");
+            if (!File.Exists(exe)) { Status("未找到 Build\\Windows\\MYLG.exe",true); return; }
+            if (Process.GetProcessesByName("MYLG").Length>0 || Process.GetProcessesByName("OC Live").Length>0) { Status("已有角色窗口，请先关闭后再启动",true); return; }
+            try
+            {
+                using(var socket=new UdpClient(new IPEndPoint(IPAddress.Loopback,39540))) { }
+            }
+            catch (SocketException) { Status("本机面捕端口 39540 已被占用",true); return; }
+            try
+            {
+                player=Process.Start(new ProcessStartInfo(exe,PlayerArgs()) {
+                    UseShellExecute=false,WorkingDirectory=FilePath.GetDirectoryName(exe) });
+            }
+            catch (Exception e) { Status(e.Message,true); return; }
+            started=DateTime.UtcNow;
+            stopping=releasing=playerReady=false;
+            Busy(true);
+            WatchExit(player);
+            Status("正在启动"+Mode.Label+"…");
+            timer.Interval=TimeSpan.FromMilliseconds(60);
+            timer.Start();
+        }
+
+        bool previewOpen;
+        void Preview(bool show)
+        {
+            if (show && (!Running(tracker) || releasing || stopping)) return;
+            if (previewOpen==show) return;
+            if (Running(tracker) && !releasing)
+            {
+                try
+                {
+                    tracker.StandardInput.BaseStream.WriteByte(show ? (byte)'P' : (byte)'H');
+                    tracker.StandardInput.BaseStream.Flush();
+                }
+                catch (IOException) { show=false; }
+                catch (ObjectDisposedException) { show=false; }
+            }
+            previewOpen=show;
+            ConfigureInbox();
+            Get<Image>("CameraImage").Source=null;
+            Get<Border>("Viewfinder").Visibility=show ? Visibility.Visible : Visibility.Collapsed;
+            SyncAnimation();
+            Text("PreviewText",show ? "关闭取景" : "查看取景");
+            AutomationProperties.SetName(Button("Preview"),Get<TextBlock>("PreviewText").Text);
+        }
+
+        void DrawPreview(object sender, string line)
+        {
+            if (!previewOpen || sender!=tracker || releasing || stopping) return;
+            using (var bytes=new MemoryStream(Convert.FromBase64String(line.Substring(8))))
+            {
+                var image=new BitmapImage();
+                image.BeginInit();
+                image.CacheOption=BitmapCacheOption.OnLoad;
+                image.StreamSource=bytes;
+                image.EndInit();
+                image.Freeze();
+                Get<Image>("CameraImage").Source=image;
+            }
+        }
+
+        void ConfigureInbox()
+        {
+            if (inbox!=null) inbox.Configure(win.WindowState==WindowState.Minimized,calOpen,previewOpen);
+        }
+
+        void ReadReports(Process source)
+        {
+            if (source!=tracker || stopping || releasing || inbox==null) return;
+            string cal, input, frame;
+            if (!inbox.Drain(out cal,out input,out frame)) return;
+            if (cal!=null) CalibrationReport(source,cal);
+            if (frame!=null) DrawPreview(source,frame);
+            if (input==null || inbox.UntilTimeout<=TimeSpan.Zero) return;
+            var parts=input.Split(' ');
+            if (parts.Length!=3) return;
+            bool face=parts[2]=="1";
+            CameraState(face ? "跟踪中" : "寻找人脸");
+            bool missing=face && !receiving;
+            Status(!face ? "未检测到人脸，请点「查看取景」调整位置" :
+                   missing ? "已检测到人脸 · 等待角色接收" :
+                   "面捕中 · "+parts[1]+" Hz · "+(hasProfile ? "已应用校准" : Mode.Label), !face || missing);
+        }
+
+        void LaunchTracker()
+        {
+            ScanCameras();
+            if (camera==null && !review)
+            {
+                Get<CheckBox>("Camera").IsChecked=false;
+                UpdateSettings();
+                Status("原摄像头未连接，请重新选择设备",true);
+                return;
+            }
+            var info=new ProcessStartInfo(FilePath.Combine(root,@".venv\Scripts\python.exe"), CaptureArgs()) {
+                WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,
+                RedirectStandardInput=true,RedirectStandardOutput=true };
+            try
+            {
+                var source=tracker=Process.Start(info);
+                var reports=inbox=new TrackerInbox(delegate {
+                    win.Dispatcher.BeginInvoke(new Action(()=>ReadReports(source)));
+                });
+                ConfigureInbox();
+                tracker.OutputDataReceived += (sender,e) => reports.Receive(e.Data);
+                tracker.BeginOutputReadLine();
+                WatchExit(tracker);
+                if (calOpen) CalibrationCommand(calPending ? 'C' : 'M');
+                UpdateCameraControls();
+                CameraState("连接中");
+                Status("角色运行中 · 正在连接摄像头…");
+            }
+            catch (Exception)
+            {
+                Get<CheckBox>("Camera").IsChecked=false;
+                ReleaseTracker();
+                Status("面捕启动失败，请检查 Python 环境",true);
+            }
+        }
+
+        void ReleaseTracker()
+        {
+            EndCalibration();
+            Preview(false);
+            inbox=null;
+            if (tracker!=null && !releasing)
+            {
+                releasing=true;
+                try { tracker.StandardInput.Close(); } catch (IOException) { }
+                Status("正在关闭面捕…");
+            }
+            UpdateCameraControls();
+        }
+
+        void ToggleCamera()
+        {
+            UpdateSettings();
+            if (!playerReady || stopping || !Running(player)) return;
+            if (CameraOn && tracker==null) LaunchTracker();
+            else if (!CameraOn) ReleaseTracker();
+        }
+
+        void UpdateGreenScreen(bool toggle)
+        {
+            if (greenScreen==null || stopping || (toggle && !Running(player))) return;
+            var button=Button("GreenScreen");
+            bool wasParked=greenScreen.Parked;
+            bool success=greenScreen.Update(toggle);
+            if (toggle && !success) Status("暂时无法移动绿幕窗口，请稍后重试",true);
+            if (wasParked==greenScreen.Parked && greenScreen.Ready && button.Visibility==Visibility.Visible) return;
+            button.Visibility=greenScreen.Ready ? Visibility.Visible : Visibility.Collapsed;
+            button.Content=greenScreen.Parked ? "显示绿幕" : "收起绿幕";
+            button.ToolTip=greenScreen.Parked ? "绿幕正在后台运行，点击查看角色窗口" : "将绿幕放到后台，保持 OBS 窗口采集";
+        }
+
+        void QueueWindowCheck()
+        {
+            // WinEvent callbacks run on this dispatcher's thread. Coalesce the
+            // location events from one move, including our own SetWindowPos.
+            if (windowCheckQueued || !playerReady || stopping) return;
+            windowCheckQueued=true;
+            win.Dispatcher.BeginInvoke(new Action(delegate {
+                windowCheckQueued=false;
+                if (playerReady && Running(player)) UpdateGreenScreen(false);
+            }));
+        }
+
+        IntPtr WindowMessage(IntPtr w, int message, IntPtr a, IntPtr b, ref bool handled)
+        {
+            const int DisplayChange=0x007E, SettingChange=0x001A, DpiChange=0x02E0;
+            if (message==DisplayChange || message==SettingChange || message==DpiChange) QueueWindowCheck();
+            return IntPtr.Zero;
+        }
+
+        void ScheduleWatchdog()
+        {
+            // Keep fast polling only if system hooks were unavailable. A late
+            // capture heartbeat also shortens the next check to its deadline.
+            TimeSpan next=TimeSpan.FromMilliseconds(greenScreen.Watching ? 3000 : 350);
+            if (inbox!=null && !releasing && win.WindowState!=WindowState.Minimized)
+            {
+                TimeSpan remaining=inbox.UntilTimeout;
+                if (remaining<=TimeSpan.Zero)
+                {
+                    CameraState("无画面");
+                    Status("摄像头未返回画面，请关闭面捕后重试",true);
+                }
+                else if (remaining<next) next=TimeSpan.FromMilliseconds(Math.Max(10,remaining.TotalMilliseconds));
+            }
+            if (timer.Interval!=next) timer.Interval=next;
+        }
+
+        void Tick()
+        {
+            if (!Running(player))
+            {
+                if (player==null) return;
+                Preview(false);
+                if (Running(tracker))
+                {
+                    if (!releasing) ReleaseTracker();
+                    return;
+                }
+                timer.Stop();
+                stopping=releasing=playerReady=false;
+                bool crash=player.ExitCode!=0;
+                EndCalibration();
+                inbox=null;
+                if (tracker!=null) { tracker.Dispose(); tracker=null; }
+                player.Dispose(); player=null;
+                Busy(false);
+                UpdateSettings();
+                if (crash) Status("角色异常退出，请检查 Unity 日志",true);
+                if (closeAfterStop) win.Close();
+                return;
+            }
+            if (stopping)
+            {
+                player.Refresh();
+                if (player.MainWindowHandle!=IntPtr.Zero) player.CloseMainWindow();
+                if ((DateTime.UtcNow-started).TotalSeconds>8)
+                {
+                    stopping=closeAfterStop=false; Button("Start").IsEnabled=true;
+                    UpdateCameraControls();
+                    Status("角色仍在运行，请关闭角色窗口",true);
+                }
+                return;
+            }
+            UpdateGreenScreen(false);
+            if (!playerReady && greenScreen.Ready)
+            {
+                playerReady=true;
+                ToggleCamera();
+            }
+            if (tracker!=null && tracker.HasExited)
+            {
+                EndCalibration();
+                Preview(false);
+                bool unexpected=!releasing;
+                inbox=null;
+                tracker.Dispose(); tracker=null;
+                releasing=false;
+                Get<CheckBox>("Camera").IsChecked=false;
+                UpdateSettings();
+                if (unexpected)
+                {
+                    CameraState("连接失败");
+                    Status(camera!=null && camera.Virtual ? "虚拟摄像头无信号，请切换实体摄像头" :
+                        "未能读取摄像头，请检查占用或隐私权限",true);
+                }
+            }
+            if (playerReady) ScheduleWatchdog();
+        }
+
+        void Stop()
+        {
+            stopping=true;
+            timer.Interval=TimeSpan.FromMilliseconds(350);
+            ReleaseTracker();
+            started=DateTime.UtcNow;
+            Button("Start").IsEnabled=false;
+            Status("正在停止角色和面捕…");
+            Tick();
+        }
+
+        Program(bool reviewMode)
+        {
+            review=reviewMode;
+            Restore();
+            if (!review && File.Exists(MotionPath))
+            {
+                try
+                {
+                    var disabled=File.ReadAllLines(MotionPath);
+                    for (int i=0;i<motionOn.Length;i++) motionOn[i]=!disabled.Contains(motionFlags[i]);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            ScanCameras();
+            InitCalibration();
+            InitStage();
+            Button("GreenScreen").Click += delegate { UpdateGreenScreen(true); };
+            Button("Preview").Click += delegate { Preview(!previewOpen); };
+            Button("HidePreview").Click += delegate { Preview(false); };
+            win.SourceInitialized+=delegate {
+                HwndSource.FromHwnd(new WindowInteropHelper(win).Handle).AddHook(WindowMessage);
+            };
+            win.StateChanged += delegate {
+                ConfigureInbox();
+                if (win.WindowState==WindowState.Minimized) {
+                    Preview(false);
+                    HidePanel();
+                    Get<Image>("Scene").Source=null;
+                }
+                else {
+                    ApplyBackdrop();
+                    if (playerReady && !stopping) ScheduleWatchdog();
+                }
+                SyncAnimation();
+            };
+            Get<CheckBox>("Camera").Click += delegate { ToggleCamera(); };
+            Button("Start").Click += delegate {
+                HidePanel();
+                if (player==null) Start(); else Stop();
+            };
+            timer.Tick += delegate { Tick(); };
+            win.Closing += (sender,e) => {
+                if (player==null) return;
+                e.Cancel=true;
+                if (stopping || MessageBox.Show(win,"关闭启动器将停止角色和面捕。要继续吗？","MYLG",
+                    MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
+                if (player==null) { e.Cancel=false; return; }
+                closeAfterStop=true;
+                win.Dispatcher.BeginInvoke(new Action(Stop));
+            };
+            UpdateSettings();
+        }
+
+        void ReviewFrames()
+        {
+            string defaults=FrameSettings();
+            int original=index;
+            int fineRate=rates[0], extremeRate=rates[extremeIndex], extremeOutput=outputs[extremeIndex];
+            bool source=narrow;
+            for(index=0;index<PerformanceMode.All.Length;index++)
+            {
+                foreach(bool compact in new[]{false,true})
+                {
+                    narrow=compact;
+                    var tokens=PlayerArgs().Split(' ');
+                    if (Mode.WindowWidth(tokens)!=Mode.WindowWidth(narrow) ||
+                        tokens[Array.IndexOf(tokens,"-screen-width")+1]!=Mode.WindowWidth(narrow).ToString() ||
+                        tokens[Array.IndexOf(tokens,"-screen-height")+1]!=Mode.Height.ToString() ||
+                        tokens.Contains("--narrow")!=(compact && !Extreme))
+                        throw new InvalidOperationException("Incorrect OBS width");
+                }
+            }
+            narrow=source;
+            using (var stub=Process.GetCurrentProcess())
+            {
+                player=stub; // CaptureArgs only needs the process ID. No camera is opened.
+                for (index=0;index<PerformanceMode.All.Length;index++)
+                {
+                    foreach (int capture in Mode.CaptureRates)
+                    foreach (int output in Mode.OutputRates)
+                    {
+                        rates[index]=capture;
+                        outputs[index]=output;
+                        var args=PlayerArgs().Split(' ');
+                        if (PerformanceMode.FromArgs(args)!=Mode || Mode.OutputFps(args)!=output ||
+                            !CaptureArgs().Contains(" --hz "+capture+" "))
+                            throw new InvalidOperationException("Incorrect capture or output rate");
+                    }
+                }
+                player=null;
+            }
+            RestoreFrames("30,60,60,30");
+            RestoreFrames("bad,15,0,120");
+            if (FrameSettings()!="30,60,60,30") throw new InvalidOperationException("Frame rate settings");
+            RestoreFrames(defaults);
+            rates[0]=fineRate;
+            rates[extremeIndex]=extremeRate;
+            outputs[extremeIndex]=extremeOutput;
+            index=original;
+            UpdateSettings();
+        }
+
+        static void ReviewInbox()
+        {
+            int posts=0;
+            var reports=new TrackerInbox(delegate { posts++; });
+            const string level="CAL loaded 1 1 1 -1 0 0 0 0 0 0 0 ";
+            string cal, input, frame;
+            reports.Receive("INPUT 30 1");
+            reports.Receive(level+"20");
+            if (posts!=1 || !reports.Drain(out cal,out input,out frame) || cal!=level+"20" || input!="INPUT 30 1")
+                throw new InvalidOperationException("Missing capture status");
+            reports.Receive("INPUT 30 1");
+            reports.Receive(level+"21");
+            reports.Receive("PREVIEW closed");
+            if (posts!=1) throw new InvalidOperationException("Redundant capture status");
+            reports.Configure(true,false,false);
+            reports.Receive("INPUT 30 0");
+            reports.Receive("INPUT 60 1");
+            if (posts!=1) throw new InvalidOperationException("Minimized status refresh");
+            reports.Configure(false,true,true);
+            reports.Receive(level+"22");
+            reports.Receive("PREVIEW old");
+            reports.Receive("PREVIEW new");
+            if (posts!=2 || !reports.Drain(out cal,out input,out frame) || cal!=level+"22" ||
+                input!="INPUT 60 1" || frame!="PREVIEW new")
+                throw new InvalidOperationException("Restored status or live preview");
+            reports.Receive(level+"23");
+            reports.Receive("PREVIEW closing");
+            reports.Configure(false,true,false);
+            if (posts!=3 || !reports.Drain(out cal,out input,out frame) || cal!=level+"23" || input!=null || frame!=null)
+                throw new InvalidOperationException("Meter refresh or preview close");
+        }
+
+        void Review()
+        {
+            ReviewFrames();
+            ReviewInbox();
+            for (int i=0;i<motionFlags.Length;i++)
+            {
+                motionOn[i]=false;
+                if (!PlayerArgs().EndsWith(" --no-"+motionFlags[i]))
+                    throw new InvalidOperationException("Incorrect motion flag");
+                motionOn[i]=true;
+            }
+            ReviewStage();
+        }
+
+        [STAThread]
+        static int Main(string[] args)
+        {
+            bool review=args.Contains("--review");
+            try
+            {
+                bool first;
+                using (var mutex=new Mutex(true,@"Local\MYLGLauncher"+(review?"Review":""),out first))
+                {
+                    if (!first) return 0;
+                    var app=new Application();
+                    var ui=new Program(review);
+                    if (review) ui.Review();
+                    else app.Run(ui.win);
+                    return 0;
+                }
+            }
+            catch (Exception e)
+            {
+                if (review) File.WriteAllText(FilePath.Combine(AppDomain.CurrentDomain.BaseDirectory,"launcher-review.log"),e.ToString());
+                else MessageBox.Show(e.Message,"MYLG");
+                return 1;
+            }
+        }
+    }
+}

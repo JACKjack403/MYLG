@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Portrait-Alpaca
+  m_Shader: {fileID: 4800000, guid: 08abc3c9667dda248a96198c1804712b, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - OC_WOOL
+  m_InvalidKeywords:
+  - _SILHOUETTEONLY_ON
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _SilhouetteOnly: 1
+    - _Width: 0.00096
+    m_Colors:
+    - _Ink: {r: 0, g: 0, b: 0, a: 1}
+    - _Ramp0: {r: 0.4072403, g: 0.30054384, b: 0.3515327, a: 1}
+    - _Ramp1: {r: 0.5028866, g: 0.39157256, b: 0.4125427, a: 1}
+    - _Ramp2: {r: 0.67954254, g: 0.56471163, b: 0.5520115, a: 1}
+    - _Ramp3: {r: 0.83076996, g: 0.701102, b: 0.6307572, a: 1}
+    - _Ramp4: {r: 0.9130987, g: 0.80695236, b: 0.701102, a: 1}
+    - _Ramp5: {r: 1, g: 0.92158204, b: 0.83076996, a: 1}
+    - _Ramp6: {r: 1, g: 0.9734455, b: 0.92158204, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

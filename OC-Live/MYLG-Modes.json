@@ -1,0 +1,23 @@
+{
+  "name": "MYLG",
+  "current_scene": "角色",
+  "current_program_scene": "角色",
+  "scene_order": [{"name":"角色"}],
+  "resolution": {"x":1920,"y":1080},
+  "sources": [
+    {
+      "id":"window_capture", "name":"MYLG",
+      "settings":{"window":"MYLG:UnityWndClass:MYLG.exe","method":2,"priority":2,"client_area":true,"cursor":false},
+      "filters":[{"id":"chroma_key_filter_v2","name":"绿幕抠像",
+                  "settings":{"key_color_type":"green","similarity":350,"smoothness":70,"spill":80}}]
+    },
+    {
+      "name":"角色","id":"scene",
+      "settings":{"id_counter":1,"items":[
+        {"name":"MYLG","id":1,"visible":true,"align":5,"crop_left":200,"crop_right":200,
+         "pos":{"x":480,"y":540},"scale":{"x":1.0,"y":1.0},
+         "bounds_type":2,"bounds_align":0,"bounds":{"x":960,"y":540},"rot":0.0}
+      ]}
+    }
+  ]
+}

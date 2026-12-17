@@ -1,0 +1,61 @@
+{
+  "name": "MYLG-Unity",
+  "current_scene": "Eco",
+  "current_program_scene": "Eco",
+  "sources": [
+    {
+      "id": "window_capture",
+      "name": "MYLG",
+      "settings": {
+        "window": "MYLG:UnityWndClass:MYLG.exe",
+        "method": 2,
+        "priority": 2,
+        "client_area": true,
+        "cursor": false
+      },
+      "filters": [
+        {
+          "id": "chroma_key_filter_v2",
+          "name": "Green key",
+          "settings": {
+            "key_color_type": "green",
+            "similarity": 350,
+            "smoothness": 70,
+            "spill": 80
+          }
+        }
+      ]
+    },
+    {
+      "name": "Eco",
+      "id": "scene",
+      "settings": {
+        "items": [
+          {
+            "name": "MYLG",
+            "id": 1,
+            "visible": true,
+            "alignment": 5,
+            "pos": {
+              "x": 710.0,
+              "y": 540.0
+            },
+            "scale": {
+              "x": 1.0,
+              "y": 1.0
+            },
+            "rot": 0.0,
+            "crop_left": 230,
+            "crop_right": 230
+          }
+        ],
+        "id_counter": 1
+      }
+    }
+  ],
+  "scene_order": [
+    {
+      "name": "Eco"
+    }
+  ]
+}

@@ -1,0 +1,182 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="MYLG 1.4.3 · Make You Live Again" WindowStartupLocation="CenterScreen" Width="1120" Height="720"
+ WindowStyle="None" ResizeMode="CanMinimize" Background="Transparent" AllowsTransparency="True"
+ FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="15" Foreground="#F5FAFF"
+ UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
+ <Window.Resources>
+  <SolidColorBrush x:Key="Mint" Color="#6AF2D6"/>
+  <SolidColorBrush x:Key="Muted" Color="#B2C5DE"/>
+  <SolidColorBrush x:Key="Ink" Color="#062C32"/>
+  <SolidColorBrush x:Key="Tile" Color="#223A51"/>
+  <SolidColorBrush x:Key="Rule" Color="#3A5067"/>
+  <Style x:Key="Focus" TargetType="Control">
+   <Setter Property="Template"><Setter.Value><ControlTemplate>
+    <Border BorderBrush="White" CornerRadius="12" BorderThickness="2" Margin="-1"/>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Button">
+   <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Foreground" Value="#EFF6FF"/>
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Padding" Value="0"/>
+   <Setter Property="HorizontalContentAlignment" Value="Center"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Grid>
+     <Border CornerRadius="12" Background="{TemplateBinding Background}"/>
+     <Border x:Name="Tint" CornerRadius="12" Background="White" Opacity="0"/>
+     <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tint" Property="Opacity" Value=".115"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Tint" Property="Background" Value="#071725"/><Setter TargetName="Tint" Property="Opacity" Value=".32"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".82"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="DockField" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+   <Setter Property="Padding" Value="18,0"/>
+   <Setter Property="Margin" Value="4,0"/>
+  </Style>
+  <Style x:Key="Divider" TargetType="Border">
+   <Setter Property="Background" Value="{StaticResource Rule}"/>
+   <Setter Property="Height" Value="38"/>
+  </Style>
+  <Style TargetType="CheckBox">
+   <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Foreground" Value="#F5FAFF"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+    <Border x:Name="Area" Background="Transparent" CornerRadius="9" Height="{TemplateBinding Height}" Padding="8,0">
+     <DockPanel>
+      <Border x:Name="Rail" DockPanel.Dock="Right" CornerRadius="12" Width="40" Height="23" Padding="3" Background="#657D96">
+       <Ellipse x:Name="Knob" Width="17" Height="17" Fill="White" HorizontalAlignment="Left"/>
+      </Border>
+      <ContentPresenter VerticalAlignment="Center"/>
+     </DockPanel>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsChecked" Value="True">
+      <Setter TargetName="Rail" Property="Background" Value="{StaticResource Mint}"/>
+      <Setter TargetName="Knob" Property="Fill" Value="{StaticResource Ink}"/>
+      <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+     </Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Area" Property="Background" Value="{StaticResource Tile}"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <Viewbox Stretch="Uniform">
+  <Grid Width="1120" Height="720" x:Name="Root" Background="#071426" RenderOptions.BitmapScalingMode="HighQuality">
+   <Grid.Clip><RectangleGeometry Rect="0,0,1120,720" RadiusX="18" RadiusY="18"/></Grid.Clip>
+   <Rectangle x:Name="Ground"/>
+   <Image x:Name="Scene" Stretch="UniformToFill" IsHitTestVisible="False"/>
+   <Rectangle IsHitTestVisible="False">
+    <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+     <GradientStop Color="#CB051123" Offset="0"/><GradientStop Color="#0A041225" Offset=".28"/>
+     <GradientStop Color="#23031527" Offset=".64"/><GradientStop Color="#BB041122" Offset="1"/>
+    </LinearGradientBrush></Rectangle.Fill>
+   </Rectangle>
+   <Image x:Name="Hero" Height="710" VerticalAlignment="Bottom" Stretch="Uniform" AutomationProperties.Name="角色正面待机预览"/>
+   <Grid x:Name="Chrome">
+    <Rectangle IsHitTestVisible="False" Height="220" VerticalAlignment="Bottom">
+     <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+      <GradientStop Color="#00061628" Offset="0"/>
+      <GradientStop Color="#38061628" Offset=".36"/>
+      <GradientStop Color="#FF061628" Offset=".9"/>
+     </LinearGradientBrush></Rectangle.Fill>
+    </Rectangle>
+    <Grid VerticalAlignment="Top" Height="76" Margin="30,0,18,0">
+     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+      <Path Stroke="{StaticResource Mint}" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+            Data="M0,12 V17 M6.5,6 V23 M13,0 V30 M19.5,8 V22 M26,4 V26 M32.5,12 V17" VerticalAlignment="Center"/>
+      <TextBlock Margin="10,-2,0,0" Text="MYLG" Foreground="White" FontSize="25" FontWeight="Bold" VerticalAlignment="Center"/>
+      <Border Width="1" Height="16" Background="#536985" Margin="16,0"/>
+      <TextBlock x:Name="Version" Text="1.4.3" Foreground="#D6E4F5" FontSize="14" VerticalAlignment="Center"/>
+     </StackPanel>
+     <StackPanel x:Name="Tabs" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     <StackPanel x:Name="WindowTools" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+    </Grid>
+    <Border x:Name="Viewfinder" Background="#FC0A1B30" Width="360" Padding="12" CornerRadius="14" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="38,0,0,24" Visibility="Collapsed">
+     <StackPanel>
+      <Image x:Name="CameraImage" Width="336" Height="252" Stretch="Uniform" AutomationProperties.Name="本机取景"/>
+      <Grid Margin="4,10,0,0">
+       <TextBlock Text="本机取景 · 镜像" Foreground="White" VerticalAlignment="Center"/>
+       <Button x:Name="HidePreview" Content="关闭取景" Background="{StaticResource Tile}" Padding="12,7" HorizontalAlignment="Right"/>
+      </Grid>
+     </StackPanel>
+    </Border>
+    <Grid Margin="34,0,34,131" Height="44" VerticalAlignment="Bottom">
+     <StackPanel HorizontalAlignment="Left" Orientation="Horizontal">
+      <Button x:Name="Backdrop" Background="#BC0A1B30" Padding="15,0"/>
+      <Button x:Name="Preview" Margin="8,0,0,0" Padding="12,0" Visibility="Collapsed" Background="#E30A1B30" ToolTip="显示本机摄像头画面。分享桌面时请勿打开。">
+       <TextBlock x:Name="PreviewText" Text="查看取景" FontSize="14"/>
+      </Button>
+      <Button x:Name="GreenScreen" Margin="8,0,0,0" Padding="12,0" Visibility="Collapsed" Background="#E30A1B30" FontSize="14"/>
+     </StackPanel>
+     <Border x:Name="Notice" Background="#F10A1B30" CornerRadius="12" Padding="13,0" HorizontalAlignment="Center" MaxWidth="364" Visibility="Collapsed">
+      <DockPanel VerticalAlignment="Center">
+       <Ellipse x:Name="Dot" Width="8" Height="8" Margin="0,0,8,0"/>
+       <TextBlock x:Name="Status" FontSize="14" TextWrapping="Wrap" MaxHeight="40" TextTrimming="CharacterEllipsis"/>
+      </DockPanel>
+     </Border>
+     <Button x:Name="FocusMode" HorizontalAlignment="Right" Background="#BC0A1B30" Padding="15,0" ToolTip="收起导航与操作栏，按 Esc 返回"/>
+    </Grid>
+    <Border VerticalAlignment="Bottom" Margin="28,0,28,26" Height="92" CornerRadius="20" BorderBrush="#49627D" BorderThickness="1">
+     <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+      <GradientStop Color="#FA162B43" Offset="0"/><GradientStop Color="#FC0C1E33" Offset="1"/>
+     </LinearGradientBrush></Border.Background>
+     <Grid Margin="8,12,14,12">
+      <Grid.ColumnDefinitions>
+       <ColumnDefinition Width="224"/><ColumnDefinition Width="1"/>
+       <ColumnDefinition Width="183"/><ColumnDefinition Width="1"/>
+       <ColumnDefinition/><ColumnDefinition Width="64"/>
+       <ColumnDefinition Width="244"/>
+      </Grid.ColumnDefinitions>
+      <Button x:Name="Mode" Style="{StaticResource DockField}"/>
+      <Border Grid.Column="1" Style="{StaticResource Divider}"/>
+      <Button x:Name="OutputRate" Grid.Column="2" Style="{StaticResource DockField}"/>
+      <Border Grid.Column="3" Style="{StaticResource Divider}"/>
+      <Button x:Name="Device" Grid.Column="4" Style="{StaticResource DockField}"/>
+      <CheckBox x:Name="Camera" Grid.Column="5" IsChecked="True" VerticalAlignment="Center" HorizontalAlignment="Left" AutomationProperties.Name="摄像头面捕" ToolTip="切换是否随角色启动面捕"/>
+      <Button x:Name="Start" Grid.Column="6" Height="62" Margin="12,0,0,0" Foreground="{StaticResource Ink}" Background="{StaticResource Mint}"/>
+     </Grid>
+    </Border>
+    <Border x:Name="Panel" Background="#FD0C1E33" BorderBrush="#425A74" BorderThickness="1" Padding="15"
+            HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="18" Visibility="Collapsed"
+            KeyboardNavigation.TabNavigation="Cycle">
+     <StackPanel>
+      <DockPanel Margin="6,0,0,10">
+       <Button x:Name="Dismiss" DockPanel.Dock="Right" Width="36" Height="36" AutomationProperties.Name="关闭面板"/>
+       <TextBlock x:Name="Caption" FontSize="19" FontWeight="Bold" VerticalAlignment="Center"/>
+      </DockPanel>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="426" Focusable="False">
+       <StackPanel x:Name="Rows"/>
+      </ScrollViewer>
+      <StackPanel x:Name="Calibration" Visibility="Collapsed" Margin="6,0,6,4">
+       <DockPanel>
+        <TextBlock x:Name="CalSeconds" DockPanel.Dock="Right" FontSize="16" Foreground="{StaticResource Mint}"/>
+        <TextBlock x:Name="CalStep" Foreground="{StaticResource Muted}" FontSize="13"/>
+       </DockPanel>
+       <TextBlock x:Name="CalTitle" FontWeight="Bold" FontSize="20" Margin="0,8,0,5"/>
+       <TextBlock x:Name="CalHint" TextWrapping="Wrap" LineHeight="22" MinHeight="50" Foreground="{StaticResource Muted}" FontSize="14"/>
+       <ProgressBar x:Name="CalProgress" Height="5" Margin="0,8,0,16" BorderThickness="0" Foreground="{StaticResource Mint}" Background="{StaticResource Rule}" AutomationProperties.Name="校准进度"/>
+       <UniformGrid x:Name="CalMeters" Rows="2" Columns="2" Height="88"/>
+       <DockPanel Margin="4,4,4,0">
+        <TextBlock x:Name="MouthValue" DockPanel.Dock="Right" Foreground="{StaticResource Mint}"/>
+        <TextBlock Text="嘴巴幅度"/>
+       </DockPanel>
+       <Slider x:Name="Mouth" Margin="2,8,2,14" Minimum="0" Maximum="8" Value="4" SmallChange="1" LargeChange="1" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" AutomationProperties.Name="嘴巴幅度" ToolTip="向右拖动，放大轻声说话时的口型"/>
+       <Button x:Name="CalStart" Height="44" Background="{StaticResource Mint}" Foreground="{StaticResource Ink}" FontWeight="Bold"/>
+       <Button x:Name="CalReset" Height="38" Margin="0,8,0,0" Background="{StaticResource Tile}"/>
+      </StackPanel>
+     </StackPanel>
+    </Border>
+   </Grid>
+   <Button x:Name="Restore" Visibility="Collapsed" Background="#DB0A1B30" HorizontalAlignment="Right" VerticalAlignment="Top"
+           Margin="0,22,24,0" Padding="16,11" Content="返回舞台   Esc"/>
+  </Grid>
+ </Viewbox>
+</Window>
