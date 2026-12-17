@@ -1,6 +1,6 @@
 param([string[]]$revs=@('studio'),[string]$extra='', [int]$height=540)
 $ErrorActionPreference='Stop'
-$build=(Resolve-Path OC-Live/Build/Windows).Path
+$build=(Resolve-Path MYLG/Build/Windows).Path
 foreach($rev in $revs){
 $mode=if($height -eq 720){'balanced'}elseif($height -eq 1080){'quality'}else{'eco'}
 $p=Start-Process -FilePath "$build\MYLG.exe" -WorkingDirectory $build -ArgumentList "--$rev-review --mode $mode -screen-width $([int]($height*16/9)) -screen-height $height $extra -logFile $rev.log" -WindowStyle Hidden -PassThru

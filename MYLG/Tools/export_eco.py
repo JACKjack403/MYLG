@@ -5,7 +5,7 @@ import bpy
 import numpy as np
 
 live = Path(__file__).resolve().parents[1]
-source = live.parent / 'OC-study/Cardigan/HairChoice/A-Original.blend'
+source = live.parent / 'Model/A-Original.blend'
 dest = live / ('diagnostics/Avatar-A.fbx' if '--stage' in sys.argv else 'Assets/OCLive/Avatar.fbx')
 if not bpy.app.background or not source.is_file() or dest.exists():
     raise RuntimeError('Requires background Blender, A-Original.blend and an unused Avatar.fbx path.')

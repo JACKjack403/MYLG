@@ -131,5 +131,5 @@ OBS Studio 33.0.3，窗口采集 BitBlt，绿色色度键，角色 960×540、30
 
 1. 打开 Build/Preview/MYLGPreview.exe，保持窗口可见。贴图与 model.bin 需和程序放在一起。
 2. OBS 场景集合可导入根目录的 MYLG-Preview.json，或将窗口采集添加到已有场景，选 MYLG Preview、BitBlt、捕获客户区，关闭光标。添加色度键，选择绿色，相似度 350，平滑度 70，溢出抑制 80。位置和大小可按需要调整。
-3. 要启动真人面捕，在 OC-Live 目录执行 `.\.venv\Scripts\python.exe Tools\capture.py --camera 0`。按 Ctrl+C 停止摄像头。仅启动预览程序不会打开摄像头。
+3. 要启动真人面捕，在 MYLG 目录执行 `.\.venv\Scripts\python.exe Tools\capture.py --camera 0`。按 Ctrl+C 停止摄像头。仅启动预览程序不会打开摄像头。
 4. diagnostics/obs-portable 仅供测试，内含自动停止录制的脚本，不要将其配置复制到日常 OBS。根目录导出的场景集合不含脚本。

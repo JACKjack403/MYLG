@@ -1,4 +1,4 @@
-// Build from OC-Live using .NET Framework csc /target:winexe /codepage:65001
+// Build from MYLG using .NET Framework csc /target:winexe /codepage:65001
 // /win32icon:Launcher\Live.ico /out:"MYLG 收起绿幕.exe" Tools\ParkGreenScreen.cs
 using System;
 using System.Diagnostics;

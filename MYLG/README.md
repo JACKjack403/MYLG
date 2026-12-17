@@ -127,7 +127,7 @@
 
 实测值取启动后第 3 至 6 秒的平均帧率。面捕使用本地视频回放测试，实拍速度还取决于摄像头、光照和电脑负载。需要切换模式时先停止角色再启动，切换期间 OBS 中的角色会短暂消失。
 
-直播模型固定使用 [A-Original.blend](../OC-study/Cardigan/HairChoice/A-Original.blend)。[上身联动历史对照](diagnostics/body-A/A-compare.mp4) · [开衫局部对比](diagnostics/sleeve-fit-A/compare.html) · [当前 11 秒动作回放](diagnostics/v12/A-body.mp4)
+直播模型固定使用 [A-Original.blend](../Model/A-Original.blend)。[上身联动历史对照](diagnostics/body-A/A-compare.mp4) · [开衫局部对比](diagnostics/sleeve-fit-A/compare.html) · [当前 11 秒动作回放](diagnostics/v12/A-body.mp4)
 
 [正面](Launcher/Poses/Portrait-0.png) · [低头](Launcher/Poses/Portrait-1.png) · [抬头](Launcher/Poses/Portrait-2.png) · [歪头](Launcher/Poses/Portrait-3.png) · [侧转](Launcher/Poses/Portrait-4.png) · [侧转并歪头](Launcher/Poses/Portrait-5.png) · [黑色外描边调整前](diagnostics/soft-shadow-A/Portrait-0.png)
 
@@ -141,7 +141,7 @@
 
 在 Unity 材质 PortraitSkin 中，胸前中央阴影的强度 Chest shadow strength 设为 0.60，范围 Chest shadow size 设为 0.75。Moving shadow 调节下巴阴影强度，Shadow softness 调整边缘过渡，Baked details 控制颈部保留的静态明暗。用 `--lighting-review` 参数启动角色会自动渲染六个固定角度后退出，不接入摄像头。画面存放在 MYLG_Data 目录中。
 
-2026-12-15 已完成 Unity 6.3 LTS Windows 构建。编辑器安装在 D 盘的 Unity/6000.3.30f1 目录。工程根目录就是 OC-Live。没有随系统启动的任务。
+2026-12-15 已完成 Unity 6.3 LTS Windows 构建。编辑器安装在 D 盘的 Unity/6000.3.30f1 目录。工程根目录就是 MYLG。没有随系统启动的任务。
 
 ## 日常使用
 
@@ -167,12 +167,12 @@
 复测时关闭正在使用的角色窗口，在 vr 目录执行以下命令。固定动作回放不使用摄像头或面捕端口。测试脚本检查悬点偏移、摆动、回弹和复位，再把 Unity 的 330 帧截图编码为视频。
 
 ~~~powershell
-$dir=(Resolve-Path '.\OC-Live\Build\Windows').Path
+$dir=(Resolve-Path '.\MYLG\Build\Windows').Path
 foreach ($name in 'motion','expression') {
     $p=Start-Process -FilePath "$dir\MYLG.exe" -WorkingDirectory $dir -WindowStyle Hidden -ArgumentList "--$name-review",'-screen-width','960','-screen-height','540','-logFile',"$name.log" -PassThru -Wait
     if ($p.ExitCode) { throw "Review failed" }
 }
-& 'D:\application_addition\Blender\blender-5.2.5-windows-x64\blender.exe' --background --factory-startup --disable-autoexec --python-exit-code 1 -P .\OC-Live\Tools\test_motion.py
+& 'D:\application_addition\Blender\blender-5.2.5-windows-x64\blender.exe' --background --factory-startup --disable-autoexec --python-exit-code 1 -P .\MYLG\Tools\test_motion.py
 ~~~
 
 ## A 版验证记录（2026-12-15）
@@ -184,10 +184,10 @@ foreach ($name in 'motion','expression') {
 在 vr 目录用 PowerShell 7 复测，无需打开摄像头。回放会使用本机临时端口，FBX 测试会重新生成两张预览。
 
 ~~~powershell
-.\OC-Live\Tools\test_receiver.ps1
-& .\OC-Live\.venv\Scripts\python.exe .\OC-Live\Tools\test_gaze.py
-& .\OC-Live\.venv\Scripts\python.exe .\OC-Live\Tools\test_calibration.py
-& 'D:\application_addition\Blender\blender-5.2.5-windows-x64\blender.exe' --background --factory-startup --disable-autoexec --python-exit-code 1 -P .\OC-Live\Tools\test_fbx.py
+.\MYLG\Tools\test_receiver.ps1
+& .\MYLG\.venv\Scripts\python.exe .\MYLG\Tools\test_gaze.py
+& .\MYLG\.venv\Scripts\python.exe .\MYLG\Tools\test_calibration.py
+& 'D:\application_addition\Blender\blender-5.2.5-windows-x64\blender.exe' --background --factory-startup --disable-autoexec --python-exit-code 1 -P .\MYLG\Tools\test_fbx.py
 ~~~
 
 ## 设计目标
@@ -205,22 +205,22 @@ foreach ($name in 'motion','expression') {
 
 ## Unity 构建与真人面捕
 
-1. 在 vr 目录运行以下命令重新导出。脚本固定读取 A-Original.blend。使用 --stage 先输出到 OC-Live/diagnostics/Avatar-A.fbx，回读成功后再替换项目模型。脚本会拒绝覆盖已有暂存文件，且不会写入源模型。
+1. 在 vr 目录运行以下命令重新导出。脚本固定读取 A-Original.blend。使用 --stage 先输出到 MYLG/diagnostics/Avatar-A.fbx，回读成功后再替换项目模型。脚本会拒绝覆盖已有暂存文件，且不会写入源模型。
 
 ~~~powershell
-& 'D:\application_addition\Blender\blender-5.2.5-windows-x64\blender.exe' --background --factory-startup --disable-autoexec --python-exit-code 1 -P .\OC-Live\Tools\export_eco.py -- --stage
+& 'D:\application_addition\Blender\blender-5.2.5-windows-x64\blender.exe' --background --factory-startup --disable-autoexec --python-exit-code 1 -P .\MYLG\Tools\export_eco.py -- --stage
 if ($LASTEXITCODE) { throw "Export failed" }
-& 'D:\application_addition\Blender\blender-5.2.5-windows-x64\blender.exe' --background --factory-startup --disable-autoexec --python-exit-code 1 -P .\OC-Live\Tools\test_fbx.py -- --stage
+& 'D:\application_addition\Blender\blender-5.2.5-windows-x64\blender.exe' --background --factory-startup --disable-autoexec --python-exit-code 1 -P .\MYLG\Tools\test_fbx.py -- --stage
 if ($LASTEXITCODE) { throw "FBX check failed" }
-Move-Item -LiteralPath .\OC-Live\diagnostics\Avatar-A.fbx -Destination .\OC-Live\Assets\OCLive\Avatar.fbx -Force
-.\OC-Live\Build-Preview.ps1
-.\OC-Live\Build-Windows.ps1 -RegenerateEco
+Move-Item -LiteralPath .\MYLG\diagnostics\Avatar-A.fbx -Destination .\MYLG\Assets\OCLive\Avatar.fbx -Force
+.\MYLG\Build-Preview.ps1
+.\MYLG\Build-Windows.ps1 -RegenerateEco
 ~~~
 
-2. 如需手动调整，用 Unity Hub 添加并打开现有 OC-Live 工程，使用 6000.3.30f1 和 Built-in Render Pipeline。不要把原始 blend 放进 Unity 工程。
+2. 如需手动调整，用 Unity Hub 添加并打开现有 MYLG 工程，使用 6000.3.30f1 和 Built-in Render Pipeline。不要把原始 blend 放进 Unity 工程。
 3. 打开 Assets/OCLive/Eco.unity。项目使用单独的 tex19、tex20、tex22 贴图和发丝顶点色。若需微调构图，选中 OBS Output 调整相机高度和 Orthographic Size，保存场景。
 4. 点击 **MYLG → Build Windows Eco**，选择独立空文件夹。运行生成的 EXE。限帧与窗口大小仅在独立程序生效。关闭 Unity 编辑器和 Blender 后再评估游戏负载。
-5. 本机已在 `OC-Live/.venv` 安装 Python 3.12 环境和依赖，[MediaPipe Face Landmarker 模型](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) 已就位于 `Tools/face_landmarker.task`。在 `OC-Live` 目录运行下方命令会开启真实摄像头。
+5. 本机已在 `MYLG/.venv` 安装 Python 3.12 环境和依赖，[MediaPipe Face Landmarker 模型](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) 已就位于 `Tools/face_landmarker.task`。在 `MYLG` 目录运行下方命令会开启真实摄像头。
 
 ~~~powershell
 .\.venv\Scripts\python.exe Tools\capture.py --camera 0 --studio

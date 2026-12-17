@@ -1,10 +1,10 @@
-/OC-Live/.venv/
-/OC-Live/diagnostics/
-/OC-Live/Build/
-/OC-Live/Library/
-/OC-Live/Logs/
-/OC-Live/UserSettings/
-/OC-Live/Temp/
+/MYLG/.venv/
+/MYLG/diagnostics/
+/MYLG/Build/
+/MYLG/Library/
+/MYLG/Logs/
+/MYLG/UserSettings/
+/MYLG/Temp/
 *.log
 *.exe
 __pycache__/
