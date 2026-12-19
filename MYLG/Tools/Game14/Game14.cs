@@ -70,7 +70,7 @@ static class Game14 {
     struct Sample {
         public long Qpc;
         public int Tick;
-        public double Ms,Render,Gpu;
+        public double Ms,Render;
         public uint Color;
         public bool Warm;
     }
@@ -126,7 +126,7 @@ static class Game14 {
                         while(previous-origin<(seconds+warmup)*frequency) {
                             double t=(previous-origin)/frequency;
                             race.Simulate(t,data);
-                            double draw=gpu.Frame(data);
+                            gpu.Frame(data);
                             long rendered=Stopwatch.GetTimestamp();
                             if(interval>0) {
                                 deadline+=interval;
@@ -135,28 +135,27 @@ static class Game14 {
                             }
                             long now=Stopwatch.GetTimestamp();
                             frames.Add(new Sample{Qpc=now,Tick=race.Tick,Ms=(now-previous)*1000/frequency,
-                                Render=(rendered-previous)*1000/frequency,Gpu=draw,Color=gpu.Pixel,Warm=t<warmup});
+                                Render=(rendered-previous)*1000/frequency,Color=gpu.Pixel,Warm=t<warmup});
                             previous=now;
                         }
                     } finally { CloseHandle(timer); }
                 }
                 using(var csv=new StreamWriter(new FileStream(path+".csv",FileMode.CreateNew,FileAccess.Write,FileShare.Read))) {
-                    csv.WriteLine("unix_ms,qpc,elapsed_ms,frame_ms,render_ms,gpu_ms,warmup,sim_tick,pixel");
+                    csv.WriteLine("unix_ms,qpc,elapsed_ms,frame_ms,render_ms,warmup,sim_tick,pixel");
                     foreach(var s in frames) {
                         double elapsed=(s.Qpc-origin)*1000/frequency;
-                        csv.WriteLine("{0},{1},{2:F4},{3:F4},{4:F4},{5:F4},{6},{7},{8:X8}",
-                            epoch+(long)Math.Round(elapsed),s.Qpc,elapsed,s.Ms,s.Render,s.Gpu,s.Warm?1:0,s.Tick,s.Color);
+                        csv.WriteLine("{0},{1},{2:F4},{3:F4},{4:F4},{5},{6},{7:X8}",
+                            epoch+(long)Math.Round(elapsed),s.Qpc,elapsed,s.Ms,s.Render,s.Warm?1:0,s.Tick,s.Color);
                     }
                 }
                 var measured=frames.Where(f=>!f.Warm).ToArray();
                 var sorted=measured.Select(f=>f.Ms).OrderByDescending(t=>t).ToArray();
                 int n=sorted.Length;
                 if(n==0) throw new Exception("No measured frames");
-                var timestamps=measured.Where(f=>f.Gpu>=0).ToArray();
                 int colors=measured.Select(f=>f.Color).Distinct().Count();
-                Log(output,String.Format("frames={0} measured_s={1:F3} avg_fps={2:F3} low_1pct_fps={3:F3} p99_ms={4:F4} mean_render_ms={5:F4} mean_gpu_ms={6:F4} gpu_queries={7} colors={8} score={9} hits={10}",
+                Log(output,String.Format("frames={0} measured_s={1:F3} avg_fps={2:F3} low_1pct_fps={3:F3} p99_ms={4:F4} mean_render_ms={5:F4} colors={6} score={7} hits={8}",
                     n,sorted.Sum()/1000,1000/sorted.Average(),1000/sorted.Take((n+99)/100).Average(),sorted[n/100],
-                    measured.Average(f=>f.Render),timestamps.Length==0?-1:timestamps.Average(f=>f.Gpu),timestamps.Length,colors,race.Score,race.Hits));
+                    measured.Average(f=>f.Render),colors,race.Score,race.Hits));
                 if(colors<2) throw new Exception("Static pixel probe. Inspect this run before use.");
                 return 0;
             } catch(Exception ex) { Log(output,ex.ToString()); return 1; }

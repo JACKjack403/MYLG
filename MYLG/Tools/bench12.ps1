@@ -66,20 +66,17 @@ foreach($mode in $Modes){
   $p.Refresh()
   $sw=[Diagnostics.Stopwatch]::StartNew()
   $cpu=$p.TotalProcessorTime.TotalSeconds
-  $gpu=Get-Counter "\GPU Engine(pid_$($p.Id)_*engtype_3d)\Utilization Percentage","\GPU Process Memory(pid_$($p.Id)_*)\Dedicated Usage" -MaxSamples 3 -SampleInterval 1 -ErrorAction SilentlyContinue
+  Start-Sleep -Seconds 3
   $p.Refresh()
   $usage=($p.TotalProcessorTime.TotalSeconds-$cpu)*1000/$sw.Elapsed.TotalSeconds
   $ram=$p.WorkingSet64/1MB
-  $samples=$gpu.CounterSamples | Where-Object { $_.InstanceName -like "pid_$($p.Id)_*" }
-  $draw=($samples | Where-Object {$_.InstanceName -match 'engtype_3d'}|Measure-Object CookedValue -Average).Average
-  $mem=($samples | Where-Object {$_.Path -like '*dedicated usage'}|Measure-Object CookedValue -Average).Average
   if(!$p.WaitForExit(16000)){throw "Player timeout"}
   $sender.Join()
   if (!(Select-String -Path $log -Pattern 'MYLG verified draw') -or (Select-String -Path $log -Pattern 'Exception')){throw "Unverified draw in $log"}
   $line=Get-Content -LiteralPath $log | Where-Object {$_ -match 'fps='} | Select-Object -Last 1
   if($line -notmatch 'fps=(\S+) udp=(\d+)' -or [int]$Matches[2] -lt 140){throw "Unexpected run $line"}
-  Write-Host $round $mode $ver $line CPU $usage GPU $draw VRAM ($mem/1MB)
-  [pscustomobject]@{Round=$round;Mode=$mode;Version=$ver;FPS=$Matches[1];Packets=$Matches[2];CPUmsPerSec=[math]::Round($usage,2);GPU3D=[math]::Round($draw,3);WorkingMB=[math]::Round($ram,1);VramMB=[math]::Round($mem/1MB,1)}
+  Write-Host $round $mode $ver $line CPU $usage
+  [pscustomobject]@{Round=$round;Mode=$mode;Version=$ver;FPS=$Matches[1];Packets=$Matches[2];CPUmsPerSec=[math]::Round($usage,2);WorkingMB=[math]::Round($ram,1)}
  }
 }
 }

@@ -41,19 +41,13 @@ sealed unsafe class Renderer : IDisposable {
     struct Mapping { public P Data; public uint RowPitch,DepthPitch; }
     delegate int Map(P ctx,P texture,uint sub,uint mode,uint flags,out Mapping mapped);
     delegate void Unmap(P ctx,P texture,uint sub);
-    delegate int CreateQuery(P dev,uint* desc,out P query);
-    delegate void Mark(P ctx,P query);
-    delegate int GetData(P ctx,P query,void* result,uint size,uint flags);
-
-    P device,ctx,target,view,readback,constants,vs,ps,disjoint,beginStamp,endStamp;
+    P device,ctx,target,view,readback,constants,vs,ps;
     readonly uint x,y;
     readonly Update update;
     readonly Draw draw;
     readonly Copy copy;
     readonly Map map;
     readonly Unmap unmap;
-    readonly Mark begin,end;
-    readonly GetData get;
     public string Adapter { get; private set; }
     public uint Pixel { get; private set; }
 
@@ -64,7 +58,7 @@ sealed unsafe class Renderer : IDisposable {
         byte* desc=stackalloc byte[320];
         long memory=-1;
         try {
-            for(uint i=0;;i++) {
+            for(uint i=preferred<0 ? 0 : (uint)preferred; preferred<0 || i==(uint)preferred; i++) {
                 P a;
                 int status=Fn<Next>(factory,12)(factory,i,out a);
                 if(status==unchecked((int)0x887a0002)) break; // DXGI_ERROR_NOT_FOUND
@@ -72,7 +66,7 @@ sealed unsafe class Renderer : IDisposable {
                 try {
                     Check(Fn<Describe>(a,10)(a,(P)desc));
                     // DXGI_ADAPTER_DESC1 on x64: name[128], 4 uints, 3 SIZE_T, LUID, flags.
-                    if((*(uint*)(desc+304)&2)!=0 || (preferred>=0 && i!=preferred)) continue;
+                    if((*(uint*)(desc+304)&2)!=0) continue;
                     long dedicated=*(long*)(desc+272);
                     if(dedicated>memory) {
                         memory=dedicated;
@@ -127,23 +121,11 @@ sealed unsafe class Renderer : IDisposable {
         update=Fn<Update>(ctx,48); draw=Fn<Draw>(ctx,13);
         copy=Fn<Copy>(ctx,46); map=Fn<Map>(ctx,14); unmap=Fn<Unmap>(ctx,15);
         x=(uint)(width*.54); y=(uint)(height*.67);
-        uint* query=stackalloc uint[2];
-        query[0]=3; query[1]=0;
-        var create=Fn<CreateQuery>(device,24);
-        Check(create(device,query,out disjoint));
-        query[0]=2;
-        Check(create(device,query,out beginStamp));
-        Check(create(device,query,out endStamp));
-        begin=Fn<Mark>(ctx,27); end=Fn<Mark>(ctx,28); get=Fn<GetData>(ctx,29);
     }
 
-    public double Frame(float[] data) {
+    public void Frame(float[] data) {
         fixed(float* p=data) update(ctx,constants,0,P.Zero,p,0,0);
-        begin(ctx,disjoint);
-        end(ctx,beginStamp);
         draw(ctx,3,0);
-        end(ctx,endStamp);
-        end(ctx,disjoint);
         uint* box=stackalloc uint[6];
         box[0]=x; box[1]=y; box[2]=0; box[3]=x+1; box[4]=y+1; box[5]=1;
         copy(ctx,readback,0,0,0,0,target,0,box);
@@ -151,14 +133,9 @@ sealed unsafe class Renderer : IDisposable {
         Check(map(ctx,readback,0,1,0,out m));
         Pixel=*(uint*)m.Data;
         unmap(ctx,readback,0);
-        ulong* info=stackalloc ulong[2];
-        ulong first=0,last=0;
-        if(get(ctx,disjoint,info,16,1)!=0 || info[0]==0 || (uint)info[1]!=0 ||
-           get(ctx,beginStamp,&first,8,1)!=0 || get(ctx,endStamp,&last,8,1)!=0 || last<first) return -1;
-        return (last-first)*1000.0/info[0];
     }
 
     public void Dispose() {
-        foreach(P obj in new[]{beginStamp,endStamp,disjoint,ps,vs,constants,readback,view,target,ctx,device}) Release(obj);
+        foreach(P obj in new[]{ps,vs,constants,readback,view,target,ctx,device}) Release(obj);
     }
 }

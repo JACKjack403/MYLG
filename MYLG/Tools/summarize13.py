@@ -6,7 +6,7 @@ import statistics as stats
 import sys
 
 root = Path(__file__).resolve().parents[1] / 'diagnostics' / 'v13'
-metrics = ('TotalCPUPercent', 'PlayerGPU3D', 'PlayerVRAMMiB', 'TotalWSMiB', 'TotalPrivateMiB',
+metrics = ('TotalCPUPercent', 'TotalWSMiB', 'TotalPrivateMiB',
            'FPS', 'ReceivedHz', 'LauncherCPUmsSec', 'PlayerCPUmsSec', 'CaptureCPUmsSec',
            'LauncherWSMiB', 'PlayerWSMiB', 'CaptureWSMiB', 'CaptureThreads')
 names = {'quality': '1080p', 'balanced': '720p', 'eco': '540p'}

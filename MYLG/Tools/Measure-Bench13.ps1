@@ -61,7 +61,8 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
         $pre=@{}
         foreach($k in $groups.Keys) { $pre[$k]=Get-ProcSample $groups[$k] }
         $elapsed=[Diagnostics.Stopwatch]::StartNew()
-        $gpu=Get-Counter "\GPU Engine(pid_$($player.Id)_*engtype_3D)\Utilization Percentage","\GPU Process Memory(pid_$($player.Id)_*)\Dedicated Usage" -MaxSamples $Samples -SampleInterval 1 -ErrorAction SilentlyContinue
+        # Two process snapshots only. No periodic device or sensor queries.
+        Start-Sleep -Seconds $Samples
         $seconds=$elapsed.Elapsed.TotalSeconds
         $values.Seconds=[Math]::Round($seconds,3)
         $cpu=$ram=$commit=0
@@ -80,18 +81,6 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
         $values.TotalCPUPercent=[Math]::Round($cpu*0.1/[Environment]::ProcessorCount,3)
         $values.TotalWSMiB=[Math]::Round($ram,2)
         $values.TotalPrivateMiB=[Math]::Round($commit,2)
-        $list=foreach($s in $gpu){
-            $own=@($s.CounterSamples | Where-Object { $_.InstanceName -like "pid_$($player.Id)_*" -and $_.Status -in 0,1 })
-            $d=@($own | Where-Object InstanceName -Match 'engtype_3d')
-            $m=@($own | Where-Object Path -Like '*dedicated usage')
-            if($d.Count -and $m.Count){
-                [pscustomobject]@{GPU=($d|Measure-Object CookedValue -Sum).Sum; VRAM=($m|Measure-Object CookedValue -Sum).Sum/1MB}
-            }
-        }
-        if(!$list -or $seconds -lt ($Samples-1.5)){throw "Insufficient GPU samples for $mode"}
-        $values.PlayerGPU3D=[Math]::Round(($list|Measure-Object GPU -Average).Average,3)
-        $values.PlayerVRAMMiB=[Math]::Round(($list|Measure-Object VRAM -Average).Average,2)
-        $values.GPUSamples=$list.Count
     } finally {
         [void]$stop.Set()
         $stop.Dispose()
@@ -117,7 +106,7 @@ foreach($round in 1..$Rounds){
         foreach ($ver in $versions){
             $record=Start-CompareRun $ver $mode $round
             $record | Export-Csv -NoTypeInformation -Append "$dst\$Name.csv"
-            $record | Select-Object Round,Mode,Version,FPS,TotalCPUPercent,TotalWSMiB,PlayerGPU3D,PlayerVRAMMiB | Format-Table
+            $record | Select-Object Round,Mode,Version,FPS,TotalCPUPercent,TotalWSMiB | Format-Table
         }
     }
 }

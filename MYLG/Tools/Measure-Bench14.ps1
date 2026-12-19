@@ -1,8 +1,8 @@
 ﻿# From the workspace run Tools/Stage-Bench14.ps1 first. Uses only the archived
 # reference and candidate test copies, pre-recorded sample and an isolated desktop.
-# Use -Cases 145,146 with the v1.4.5 worktree staged by -Reference.
+# For -Cases 146,147 use the 1.4.6 worktree as -Reference. Samples is elapsed seconds.
 param([int]$Rounds=4, [int]$Samples=12, [string[]]$Modes=@('quality','balanced','eco'),[switch]$MatchCapture,[switch]$LowRate,
-    [ValidateSet('13','original','14','144','145','146','stock','narrow','jobs','full','compact','d11','d11compact','native')][string[]]$Cases=@('13','14'),[string]$Name='comparison',[int]$Warmup=6,[switch]$HighRate)
+    [ValidateSet('13','original','14','144','145','146','147','stock','narrow','jobs','full','compact','d11','d11compact','native')][string[]]$Cases=@('13','14'),[string]$Name='comparison',[int]$Warmup=6,[switch]$HighRate)
 $ErrorActionPreference='Stop'
 if($Name -notmatch '^[a-zA-Z0-9_-]+$' -or $Samples -lt 3 -or $Warmup -lt 1 -or $Rounds -lt 1) {throw 'Invalid run options'}
 $live=Split-Path $PSScriptRoot
@@ -12,8 +12,23 @@ $desktop=Join-Path $PSScriptRoot 'Start-IsolatedDesktop13.ps1'
 [void][IO.Directory]::CreateDirectory($dst)
 if (Get-Process MYLG,Bench13 -ErrorAction SilentlyContinue) {throw 'Close the previous avatar before testing.'}
 if (Test-Path -LiteralPath "$dst\$Name.csv") { throw 'Choose a fresh output name' }
+if (!('MylgProcessSample' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MylgProcessSample {
+    [DllImport("kernel32.dll",SetLastError=true)]
+    static extern bool GetProcessIoCounters(IntPtr process, [Out] ulong[] counts);
+    public static ulong Writes(IntPtr process) {
+        var counters=new ulong[6];
+        if (!GetProcessIoCounters(process,counters)) throw new System.ComponentModel.Win32Exception();
+        return counters[1];
+    }
+}
+'@
+}
 function Get-ProcSample($items) {
-    $cpu=$ws=$commit=$threads=0.0
+    $cpu=$ws=$commit=$threads=$writes=0.0
     foreach($proc in $items) {
         $proc.Refresh()
         if ($proc.HasExited) {throw "Process $($proc.Id) exited during measurement"}
@@ -21,13 +36,14 @@ function Get-ProcSample($items) {
         $ws+=$proc.WorkingSet64
         $commit+=$proc.PrivateMemorySize64
         $threads+=$proc.Threads.Count
+        $writes+=[MylgProcessSample]::Writes($proc.Handle)
     }
-    [pscustomobject]@{CPU=$cpu;RAM=$ws/1MB;Private=$commit/1MB;Threads=$threads}
+    [pscustomobject]@{CPU=$cpu;RAM=$ws/1MB;Private=$commit/1MB;Threads=$threads;Writes=$writes}
 }
 function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
     $version=if ($ver -eq '13'){'13'}else{'14'}
     $extra=@{d11='-force-d3d11';d11compact='-force-d3d11';stock='--stock-render';narrow='--narrow';jobs='-job-worker-count 3';full='--full-resolve';native='--stock-render --full-resolve'}[$ver]
-    $reference=$ver -in 'original','144' -or ($ver -eq '145' -and $Cases -contains '146')
+    $reference=$ver -in 'original','144' -or ($ver -eq '146' -and $Cases -contains '147') -or ($ver -eq '145' -and $Cases -contains '146')
     $where=if($reference){Join-Path $base 'load13'}else{Join-Path $base "load$version"}
     $exe=Join-Path $where 'Bench13.exe'
     $log="$dst\$Name-$round-$mode-$ver.log"
@@ -43,13 +59,14 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
     $job=Start-Job -ArgumentList $desktop,$exe,$tail,$where,$extra,$ver -ScriptBlock {
         param($desktop,$exe,$tail,$where,$extra,$ver)
         $env:MYLG_TEST_ARGS=$extra
-        $env:MYLG_COMPACT_FACE=if($ver -in @('compact','d11compact')){'1'}elseif($ver -notin '144','145','146'){'0'}
-        if ($ver -in '144','145','146') {
+        $env:MYLG_COMPACT_FACE=if($ver -in @('compact','d11compact')){'1'}elseif($ver -notin '144','145','146','147'){'0'}
+        if ($ver -in '144','145','146','147') {
             foreach($key in 'MYLG_ORIGINAL_RENDER','MYLG_CAPTURE_COMPAT','MYLG_NO_TRAY','MYLG_COMPACT_FACE','MYLG_CAPTURE_BACKEND') {
                 [Environment]::SetEnvironmentVariable($key,$null,'Process')
             }
-            if ($ver -ne '146') { $env:MYLG_CAPTURE_BACKEND='python' }
+            if ($ver -notin '146','147') { $env:MYLG_CAPTURE_BACKEND='python' }
         }
+        $env:OPENCV_OPENCL_RUNTIME='disabled'
         $env:PYTHONDONTWRITEBYTECODE='1'
         & $desktop -FilePath $exe -Arguments $tail -WorkingDirectory $where -TimeoutSeconds 90
         if ($LASTEXITCODE){throw "Test host exited $LASTEXITCODE"}
@@ -64,13 +81,13 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
         $ui=Get-Process -Name Bench13 | Where-Object Path -eq $exe
         $player=Get-Process -Name MYLG | Where-Object Path -eq "$where\Build\Windows\MYLG.exe"
         if (@($ui).Count -ne 1 -or @($player).Count -ne 1) {throw "Missing or duplicate player or launcher in $where"}
-        if ($ver -in '145','146' -and ($ui.Modules.ModuleName -match '^(PresentationFramework|PresentationCore|wpfgfx|WindowsBase)')) {
+        if ($ver -in '145','146','147' -and ($ui.Modules.ModuleName -match '^(PresentationFramework|PresentationCore|wpfgfx|WindowsBase)')) {
             throw 'WPF is still loaded in the tray host.'
         }
         $python=Get-CimInstance Win32_Process -Filter "Name='python.exe'"
         $parents=@($python | Where-Object ParentProcessId -eq $ui.Id | Select-Object -ExpandProperty ProcessId)
         $workers=@($python | Where-Object ParentProcessId -in $parents | Select-Object -ExpandProperty ProcessId)
-        if ($ver -eq '146') {
+        if ($ver -in '146','147') {
             $native=@(Get-CimInstance Win32_Process -Filter "Name='MYLG Capture.exe'" | Where-Object ParentProcessId -eq $ui.Id)
             if ($parents.Count -or $native.Count -ne 1) {throw 'Missing native sender or unexpected fallback'}
             $capture=Get-Process -Id $native[0].ProcessId
@@ -86,9 +103,12 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
         $values=[ordered]@{Round=$round;Mode=$mode;Version=$ver;Hz=$hz;PythonPids=($capture.Id -join '+')}
         $pre=@{}
         foreach($k in $groups.Keys) { $pre[$k]=Get-ProcSample $groups[$k] }
+        $values.StartQpc=[Diagnostics.Stopwatch]::GetTimestamp()
         $elapsed=[Diagnostics.Stopwatch]::StartNew()
-        $gpu=Get-Counter "\GPU Engine(pid_$($player.Id)_*engtype_3D)\Utilization Percentage","\GPU Process Memory(pid_$($player.Id)_*)\Dedicated Usage" -MaxSamples $Samples -SampleInterval 1 -ErrorAction SilentlyContinue
+        # Two process snapshots only. No periodic device or sensor queries.
+        Start-Sleep -Seconds $Samples
         $seconds=$elapsed.Elapsed.TotalSeconds
+        $values.EndQpc=[Diagnostics.Stopwatch]::GetTimestamp()
         $values.Seconds=[Math]::Round($seconds,3)
         $cpu=$ram=$commit=0
         foreach($k in $groups.Keys){
@@ -100,24 +120,13 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
             $values[$k+'WSMiB']=[Math]::Round($rss,2)
             $values[$k+'PrivateMiB']=[Math]::Round($private,2)
             $values[$k+'Threads']=$post.Threads
+            $values[$k+'Writes']=$post.Writes-$pre[$k].Writes
             $cpu+=$use; $ram+=$rss; $commit+=$private
         }
         $values.TotalCPUmsSec=[Math]::Round($cpu,3)
         $values.TotalCPUPercent=[Math]::Round($cpu*0.1/[Environment]::ProcessorCount,3)
         $values.TotalWSMiB=[Math]::Round($ram,2)
         $values.TotalPrivateMiB=[Math]::Round($commit,2)
-        $list=foreach($s in $gpu){
-            $own=@($s.CounterSamples | Where-Object { $_.InstanceName -like "pid_$($player.Id)_*" -and $_.Status -in 0,1 })
-            $d=@($own | Where-Object InstanceName -Match 'engtype_3d')
-            $m=@($own | Where-Object Path -Like '*dedicated usage')
-            if($d.Count -and $m.Count){
-                [pscustomobject]@{GPU=($d|Measure-Object CookedValue -Sum).Sum; VRAM=($m|Measure-Object CookedValue -Sum).Sum/1MB}
-            }
-        }
-        if(!$list -or $seconds -lt ($Samples-1.5)){throw "Insufficient GPU samples for $mode"}
-        $values.PlayerGPU3D=[Math]::Round(($list|Measure-Object GPU -Average).Average,3)
-        $values.PlayerVRAMMiB=[Math]::Round(($list|Measure-Object VRAM -Average).Average,2)
-        $values.GPUSamples=$list.Count
     } finally {
         [void]$stop.Set()
         $stop.Dispose()
@@ -135,7 +144,7 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
     if (!$fps.Count -or $count -lt $Samples*$hz*.75) {throw "Check frame rate and packets $log"}
     $logdata=Get-Content -LiteralPath $log -Raw
     if ($logdata -notmatch "MYLG 1\.$($version[1])(\.[1-5])? portrait=") {throw "Wrong build $log"}
-    if ($ver -in '144','145','146') {
+    if ($ver -in '144','145','146','147') {
         # The published v1.4.4 runtime retained its upstream 1.4.3 log string.
         $stamp=if($ver -eq '144'){'1.4.3'}else{'1.4.5'}
         if (!$logdata.Contains("MYLG $stamp portrait=") -or !$logdata.Contains('Direct3D 11.0') -or
@@ -159,7 +168,7 @@ foreach($round in 1..$Rounds){
         foreach ($ver in $versions){
             $record=Start-CompareRun $ver $mode $round
             $record | Export-Csv -NoTypeInformation -Append "$dst\$Name.csv"
-            $record | Select-Object Round,Mode,Version,FPS,TotalCPUPercent,TotalWSMiB,PlayerGPU3D,PlayerVRAMMiB | Format-Table
+            $record | Select-Object Round,Mode,Version,FPS,TotalCPUPercent,TotalWSMiB | Format-Table
         }
     }
 }

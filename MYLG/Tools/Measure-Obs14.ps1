@@ -8,7 +8,8 @@ param(
     [ValidateRange(7,60)][int]$Seconds=12,
     [ValidateRange(2,30)][int]$Warmup=5,
     [ValidateSet(30,60)][int]$OutputFps=60,
-    [int]$LoadPid=0,[switch]$Replay,[switch]$PrepareOnly,[switch]$IsolatedDesktop
+    [int]$LoadPid=0,[switch]$Replay,[switch]$PrepareOnly,[switch]$IsolatedDesktop,
+    [switch]$Native,[ValidateSet(30,60)][int]$CaptureHz=30
 )
 $ErrorActionPreference='Stop'
 $live=Split-Path $PSScriptRoot
@@ -25,12 +26,15 @@ if ($PrepareOnly) {
     return
 }
 if ($OutputFps -eq 30 -and $Modes -contains 'quality') { throw 'Quality requires 60 FPS' }
+if ($Native) { $Replay=$true }
+if ($Replay -and ($Warmup+$Seconds+12)*$CaptureHz -gt 2208) { throw 'Replay clip too short for this capture rate' }
 if ($Warmup+$Seconds -gt 60) { throw 'Run would outlast the fixed replay or player timeout' }
 if ($Replay -and !(Test-Path -LiteralPath $pose)) { throw "Missing $pose" }
 if (Test-Path -LiteralPath $out) {throw "Use a fresh -Name. Results already exist in $out"}
 if ($IsolatedDesktop) {
     $invoke=@{Name=$Name;Modes=$Modes;Variants=$Variants;Rounds=$Rounds;Seconds=$Seconds;
-              Warmup=$Warmup;OutputFps=$OutputFps;LoadPid=$LoadPid;Replay=[bool]$Replay}
+              Warmup=$Warmup;OutputFps=$OutputFps;LoadPid=$LoadPid;Replay=[bool]$Replay;
+              Native=[bool]$Native;CaptureHz=$CaptureHz}
     $encoded=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($invoke|ConvertTo-Json -Compress)))
     $code='$ErrorActionPreference="Stop"; $p=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("'+$encoded+'"))|ConvertFrom-Json -AsHashtable; try { & .\Tools\Measure-Obs14.ps1 @p } catch { [IO.File]::WriteAllText((Join-Path $PWD "diagnostics\v14\obs-$($p.Name)-error.txt"),($_|Out-String)+$_.ScriptStackTrace); exit 1 }'
     $command=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
@@ -39,7 +43,7 @@ if ($IsolatedDesktop) {
     Import-Csv -LiteralPath "$out\results.csv"
     return
 }
-if (Get-Process -Name MYLG,Bench13 -ErrorAction SilentlyContinue) {throw 'Close the previous avatar before testing'}
+if (Get-Process -Name MYLG,Bench13,r5apex*,obs64 -ErrorAction SilentlyContinue) {throw 'Close the previous avatar before testing'}
 if (Get-Process -Name obs64 -ErrorAction SilentlyContinue | Where-Object Path -eq "$bin\obs64.exe") {throw 'Private fixture is already running'}
 $port=[Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback,39540))
 $port.Dispose()
@@ -112,16 +116,27 @@ function Measure-Obs14Pair([string]$Mode,[string]$Variant,[int]$Round) {
     if ($LASTEXITCODE) {throw 'Portable configuration failed'}
     $flags="--test --mode $Mode --output-fps $OutputFps -screen-fullscreen 0 -screen-width $w -screen-height $h -logFile ""$dir\player.log"""
     if ($Variant -eq 'narrow') { $flags+=' --narrow' }
+    if ($Native) {
+        $worker=Join-Path $build 'Tools\MYLG Capture.exe'
+        $flags+=' --capture-feedback -force-d3d11 -force-gfx-st -job-worker-count 1'
+    }
     $player=$obsProc=$sender=$null
     $result=[ordered]@{Round=$Round;Mode=$Mode;Variant=$Variant;Width=$w;Height=$h;TargetFPS=$OutputFps;Replay=[bool]$Replay}
     try {
         $player=Start-Process -FilePath "$unity\MYLG.exe" -WorkingDirectory $unity -ArgumentList $flags -WindowStyle Hidden -PassThru
         Wait-Obs14 $player { (Test-Path "$dir\player.log") -and (Select-String -LiteralPath "$dir\player.log" -Pattern 'OC test: head=') -and [Obs14Window]::Park($player.Id) } 22 "Missing player window $dir"
-        $sendArgs=if ($Replay) { "-B -u ""$build\Tools\capture.py"" --video ""$pose"" --studio --hz 30 --watch-pid $($player.Id)" } else { "-B -u ""$helper"" drive $($player.Id)" }
+        $sendArgs=if ($Native) {
+            "--video ""$pose"" --studio --hz $CaptureHz --watch-pid $($player.Id) --profile ""$dir\bench.json"""
+        } elseif ($Replay) {
+            "-B -u ""$build\Tools\capture.py"" --video ""$pose"" --studio --hz $CaptureHz --watch-pid $($player.Id)"
+        } else { "-B -u ""$helper"" drive $($player.Id)" }
         $sender=Start-Process -FilePath $worker -WorkingDirectory $build -ArgumentList $sendArgs -WindowStyle Hidden -PassThru -RedirectStandardOutput "$dir\input.log" -RedirectStandardError "$dir\input-error.log"
         Wait-Obs14 $sender { Select-String -LiteralPath "$dir\player.log" -Pattern "fps=\S+ udp=[1-9]\d* size=$size" } 12 "Incorrect dimensions or missing packets $dir"
         $groups=[ordered]@{Player=$player}
-        if ($Replay) {
+        if ($Native) {
+            $groups.Capture=$sender
+            $result.Renderer=(Select-String -LiteralPath "$dir\player.log" -Pattern 'Renderer: (.+)').Matches.Groups[1].Value
+        } elseif ($Replay) {
             $childIds=@(Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId=$($sender.Id) AND Name='python.exe'" | Select-Object -ExpandProperty ProcessId)
             $groups.Capture=Get-Process -Id (@($sender.Id)+$childIds)
         }
@@ -136,16 +151,14 @@ function Measure-Obs14Pair([string]$Mode,[string]$Variant,[int]$Round) {
         } ($Warmup+20) "Recording never started $dir"
         if ((Get-Content "$dir\started.txt" -Raw) -ne $size) { throw "Incorrect WGC size in $dir\started.txt" }
         $priorFPS=@(Select-String -LiteralPath "$dir\player.log" -Pattern 'OC test: t=').Count
-        $paths=foreach ($p in $player,$obsProc) {
-            "\GPU Engine(pid_$($p.Id)_*engtype_*)\Utilization Percentage"
-            "\GPU Process Memory(pid_$($p.Id)_*)\Dedicated Usage"
-        }
         $before=@{}
         foreach ($k in $groups.Keys){$before[$k]=Get-Obs14Sample $groups[$k]}
+        $result.StartQpc=[Diagnostics.Stopwatch]::GetTimestamp()
         $result.start_unix_ms=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
         $timer=[Diagnostics.Stopwatch]::StartNew()
-        $samples=Get-Counter -Counter $paths -MaxSamples ($Seconds-2) -SampleInterval 1 -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds ($Seconds-2)
         $duration=$timer.Elapsed.TotalSeconds
+        $result.EndQpc=[Diagnostics.Stopwatch]::GetTimestamp()
         $result.end_unix_ms=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
         if ((Test-Path "$dir\ending.txt") -or $duration -lt $Seconds-4) {throw "Measurement not within active recording $dir"}
         $result.Seconds=[Math]::Round($duration,3)
@@ -156,32 +169,6 @@ function Measure-Obs14Pair([string]$Mode,[string]$Variant,[int]$Round) {
             $result[$k+'WSMiB']=[Math]::Round(($after.WS+$before[$k].WS)/2,2)
             $result[$k+'PrivateMiB']=[Math]::Round(($after.Private+$before[$k].Private)/2,2)
         }
-        $stats=foreach ($set in $samples) {
-            $row=[ordered]@{Time=$set.Timestamp.ToString('o')}
-            foreach($k in 'Player','OBS') {
-                $entries=@($set.CounterSamples | Where-Object { $_.InstanceName -like "pid_$($groups[$k].Id)_*" -and $_.Status -in 0,1 })
-                foreach ($metric in '3D','Copy','VideoEncode','VRAM') {
-                    $counters=if ($metric -eq 'VRAM') { $entries | Where-Object Path -Like '*dedicated usage' } else { $entries | Where-Object InstanceName -Like "*engtype_$metric" }
-                    if ($counters) {
-                        $sum=($counters | Measure-Object CookedValue -Sum).Sum
-                        if ($metric -eq 'VRAM') { $sum=$sum/1MB }
-                        $row[$k+$metric]=[math]::Round($sum,4)
-                    } else { $row[$k+$metric]=$null }
-                }
-            }
-            [pscustomobject]$row
-        }
-        $stats | Export-Csv -LiteralPath "$dir\gpu.csv" -NoTypeInformation
-        foreach ($k in 'Player','OBS') {
-            foreach ($metric in '3D','Copy','VideoEncode','VRAM') {
-                $field=$k+$metric
-                $values=@($stats | Where-Object { $null -ne $_.$field })
-                if ($metric -in '3D','VRAM' -and $values.Count -lt $Seconds-4) { throw "Missing $field samples $dir" }
-                $label=if($metric -eq 'VRAM'){$field+'MiB'}else{$field+'Pct'}
-                $result[$label]=if($values.Count){[math]::Round(($values|Measure-Object $field -Average).Average,4)}else{$null}
-            }
-        }
-        $result.GPUSamples=$stats.Count
         $log=(Get-ChildItem -LiteralPath "$portable\config\obs-studio\logs" -Filter '*.txt' | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
         Wait-Obs14 $obsProc { Select-String -LiteralPath $log -Pattern '==== Recording Stop' } 15 "Recording did not stop $dir"
         $lastFPS=@(Select-String -LiteralPath "$dir\player.log" -Pattern 'OC test: t=').Count
@@ -215,9 +202,11 @@ function Measure-Obs14Pair([string]$Mode,[string]$Variant,[int]$Round) {
         }
     }
     if ($priorFPS -lt 1 -or $lastFPS -le $priorFPS) {throw "Missing FPS log during recording $dir"}
+    $result.LogicalProcessors=[Environment]::ProcessorCount
     $result.Packets=$packets[$lastFPS-1]-$packets[$priorFPS-1]
     $result.PacketHz=[math]::Round($result.Packets/($times[$lastFPS-1]-$times[$priorFPS-1]),3)
-    if ($result.PacketHz -lt 20) {throw "Missing motion records $dir"}
+    $minimumHz=if ($Replay){0.95*$CaptureHz}else{20}
+    if ($result.PacketHz -lt $minimumHz) {throw "Missing motion records $dir"}
     $result.PlayerFPS=[math]::Round(($fps[$priorFPS..($lastFPS-1)]|Measure-Object -Average).Average,3)
     [pscustomobject]$result
 }
@@ -230,7 +219,7 @@ foreach ($round in 1..$Rounds) {
         foreach ($variant in $order) {
             $entry=Measure-Obs14Pair $mode $variant $round
             $entry | Export-Csv -LiteralPath "$out\results.csv" -Append -NoTypeInformation
-            $entry | Select-Object Round,Mode,Variant,PlayerFPS,Player3DPct,OBS3DPct,RenderLag,EncodeLag,VisibleSamples,HeadRangePx
+            $entry | Select-Object Round,Mode,Variant,PlayerFPS,PlayerCPUmsSec,OBSCPUmsSec,RenderLag,EncodeLag,VisibleSamples,HeadRangePx
         }
     }
 }

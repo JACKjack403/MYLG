@@ -1,4 +1,4 @@
-﻿"""Validate the paired CPU, motion and GPU comparison and write per-case means."""
+﻿"""Validate the paired CPU and motion comparison and write per-case means."""
 from pathlib import Path
 import csv
 import re
@@ -15,7 +15,7 @@ def summarize(name):
     data = rows(folder/(name+'.csv'))
     groups = {}
     versions = {row['Version'] for row in data}
-    paired = versions in ({'144', '145'}, {'145', '146'})
+    paired = versions in ({'144', '145'}, {'145', '146'}, {'146', '147'})
     for row in data:
         case = row['Version']
         tag = (case, row['Mode'], int(row['Hz']))
@@ -29,14 +29,19 @@ def summarize(name):
         if not re.search(r'MYLG 1\.'+version[1]+r'(?:\.[1-5])? portrait=',contents) or 'Exception' in contents:
             raise ValueError(path)
         stamps = [(float(t),int(n)) for t,n in re.findall(r"t=([0-9.]+) fps=[0-9.]+ udp=([0-9]+)",contents) if float(t)>=6]
-        if len(stamps)<3 or int(row['GPUSamples'])<6:
+        if len(stamps)<3 or float(row['Seconds'])<6:
             raise ValueError('Short sample '+path.name)
         a,b = stamps[0],stamps[-1]
         if paired:
             # Late shutdown can include another Unity report after the tracker
             # has closed. Use common 3 s report boundaries for both players.
             stable = [point for point in stamps if 9 <= point[0] < 22]
-            if '146' in versions:
+            if '147' in versions:
+                stable = [p for p in stamps if p[0] <= 6.5 + float(row['Seconds'])]
+                if len(stable) < 3:
+                    raise ValueError('Insufficient steady samples ' + path.name)
+                a,b = stable[0],stable[-1]
+            elif '146' in versions:
                 # Both 1.4.5 and 1.4.6 use the unchanged 1.4.5 player.
                 stable = [point for point in stamps if 6 <= point[0] < 16]
                 if len(stable) < 3:
@@ -48,7 +53,7 @@ def summarize(name):
                        ReceivedHz=round((b[1]-a[1])/(b[0]-a[0]),5))
         sample[i] = {k:float(row[k]) for k in ('TotalCPUPercent','PlayerCPUmsSec','CaptureCPUmsSec','LauncherCPUmsSec',
             'LauncherWSMiB','PlayerWSMiB','CaptureWSMiB','TotalWSMiB','TotalPrivateMiB',
-            'PlayerGPU3D','PlayerVRAMMiB','PlayerThreads','FPS')}
+            'PlayerThreads','FPS','TotalCPUmsSec')}
         sample[i]['ReceivedHz'] = (b[1]-a[1])/(b[0]-a[0])
     out=[]
     if not groups or len({tuple(sorted(v)) for v in groups.values()})!=1:

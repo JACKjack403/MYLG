@@ -1,6 +1,6 @@
-﻿"""Match per-frame gameplay and total NVIDIA telemetry to the active OBS sampling periods."""
+﻿"""Match synthetic frame times to active recording windows without hardware polling."""
 import csv
-from datetime import datetime
+import os
 from math import ceil
 from pathlib import Path
 from statistics import mean
@@ -15,32 +15,21 @@ def read(file):
 
 game = read(here / f'game-{name}.csv')
 runs = read(here / f'obs-{name}/results.csv')
-with (here / f'power-{name}.csv').open(encoding='utf-8-sig') as file:
-    # The process can terminate with a partially flushed last line.
-    lines = file.readlines()
-    if lines and not lines[-1].endswith('\n'):
-        lines.pop()
-    power = [(datetime.strptime(t, '%Y/%m/%d %H:%M:%S.%f').timestamp()*1000, float(w), float(clock), float(util))
-             for t,w,clock,util,_ in csv.reader(lines) if t.strip()]
-
 def group(label,run,start,end,perf=None):
-    sample = [f for f in game if start<=int(f['unix_ms'])<=end and f['warmup']=='0']
+    sample = [f for f in game if start<=int(f['unix_ms'])-float(f['frame_ms']) and int(f['unix_ms'])<=end and f['warmup']=='0']
     dt = sorted((float(f['frame_ms']) for f in sample), reverse=True)
-    pwr = [s for s in power if start<=s[0]<=end]
-    assert len(dt)>300 and len(pwr)>=5, (label,len(dt),len(pwr))
+    assert len(dt)>300, (label,len(dt))
     r = dict(variant=label,run=run,frames=len(dt),fps=1000/mean(dt),
              low1=1000/mean(dt[:ceil(len(dt)/100)]),p99ms=dt[len(dt)//100],
-             game_gpu_ms=mean(float(f['gpu_ms']) for f in sample if float(f['gpu_ms'])>=0),
-             mean_board_W=mean(s[1] for s in pwr),mhz=mean(s[2] for s in pwr),
-             card_pct=mean(s[3] for s in pwr),samples=len(pwr))
+             render_ms=mean(float(f['render_ms']) for f in sample))
     if perf:
-        for key in ('PlayerFPS','Player3DPct','OBS3DPct','PlayerVRAMMiB','OBSVRAMMiB',
+        for key in ('PlayerFPS','PacketHz',
                     'RenderLag','EncodeLag','VisibleSamples','CheckedSamples','DecodedFrames','PlayerCPUmsSec',
                     'CaptureCPUmsSec','OBSCPUmsSec','PlayerWSMiB','CaptureWSMiB','OBSWSMiB'):
             if key in perf: r[key]=float(perf[key])
-        r['app_cpu_pct']=(r['PlayerCPUmsSec']+r['CaptureCPUmsSec'])/160
-        r['sum_cpu_pct']=r['app_cpu_pct']+r['OBSCPUmsSec']/160
-        r['sum_3d_pct']=r['Player3DPct']+r['OBS3DPct']
+        divisor=10*int(perf.get('LogicalProcessors',os.cpu_count()))
+        r['app_cpu_pct']=(r['PlayerCPUmsSec']+r['CaptureCPUmsSec'])/divisor
+        r['sum_cpu_pct']=r['app_cpu_pct']+r['OBSCPUmsSec']/divisor
     return {k:round(v,4) if type(v)==float else v for k,v in r.items()}
 
 t0 = int(game[0]['unix_ms'])
