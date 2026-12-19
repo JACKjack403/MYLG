@@ -1,4 +1,4 @@
-r"""Build a relocatable Windows x64 MYLG runtime from the two Windows builds.
+r"""Build a relocatable Windows x64 MYLG runtime with native and Python capture.
 
 Run with a 64-bit CPython 3.12 installation or its venv, for example
     .venv\Scripts\python.exe Tools\Package-Runtime.py Build\MYLG-Windows.7z
@@ -103,7 +103,7 @@ def copy_python(root, venv):
 
 
 def verify_capture(root):
-    # Feed the actual sender a single black frame, never a camera or personal
+    # Feed both senders a single black frame, never a camera or personal
     # calibration. Keep the clip and any generated caches outside the archive.
     env = {**os.environ, "MPLCONFIGDIR": str(root.parent / "mpl"), "MPLBACKEND": "Agg"}
     python = root / PYTHON / "python.exe"
@@ -112,9 +112,9 @@ from pathlib import Path
 import sys
 assert sys.flags.isolated and all(Path(p).resolve().is_relative_to(Path.cwd()) for p in sys.path)
 import mediapipe, cv2, numpy as np
-frame = np.zeros((120, 160, 3), dtype=np.uint8)
+frame = np.zeros((480, 640, 3), dtype=np.uint8)
 assert cv2.imencode('.jpg', frame)[0]
-out = cv2.VideoWriter('../check.avi', cv2.VideoWriter_fourcc(*'MJPG'), 30, (160, 120))
+out = cv2.VideoWriter('../check.avi', cv2.VideoWriter_fourcc(*'MJPG'), 30, (640, 480))
 assert out.isOpened()
 out.write(frame)
 out.release()
@@ -122,9 +122,9 @@ print('Runtime versions', sys.version.split()[0], mediapipe.__version__, cv2.__v
 """], cwd=root, env=env, check=True, timeout=90)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
         receiver.bind(("127.0.0.1", 0))
-        subprocess.run([python, "-B", "Tools/capture.py", "--video", "../check.avi",
-                        "--studio", "--port", str(receiver.getsockname()[1])],
-                       cwd=root, env=env, check=True, timeout=90)
+        args = ["--video", "../check.avi", "--studio", "--port", str(receiver.getsockname()[1])]
+        subprocess.run([root / "Tools/MYLG Capture.exe", *args], cwd=root, env=env, check=True, timeout=90)
+        subprocess.run([python, "-B", "Tools/capture.py", *args], cwd=root, env=env, check=True, timeout=90)
 
 
 def main():
@@ -149,29 +149,34 @@ def main():
         root = Path(temp) / "MYLG"
         copy(args.launcher, root / "MYLG Launcher.exe")
         for name in ("MYLG-Modes.json", "Start-Capture.cmd", "Start-Compact.cmd", "Start-NoTray.cmd",
+                     "Start-Python.cmd", "Tools/MYLG Capture.exe", "Tools/NativeNotices.txt",
                      "Start-Native540.cmd", "Start-Original.cmd", "requirements.txt", "Tools/capture.py",
                      "Tools/capture_runtime.py", "Tools/capture_compact.py", "Tools/capture_preview.py",
                      "Tools/calibration.py", "Tools/studio.py", "Tools/face_landmarker.task"):
             copy(APP / name, root / name)
         copy_player(root)
         copy_python(root, args.venv)
-        (root / "README.txt").write_text("""MYLG VTuber Studio 1.4.5 · Windows x64
+        (root / "README.txt").write_text("""MYLG VTuber Studio 1.4.6 · Windows x64
 
 完整解压后运行 MYLG Launcher.exe。请保留 .venv、Build 和 Tools 的相对位置。
-运行需要 .NET Framework 4.x。包内已包含 Python 和面捕依赖。
+运行需要 .NET Framework 4.x。包内包含 C++ 面捕和原版 Python 面捕，两者共用 .venv 中的 MediaPipe 及同一模型。
 先关闭旧版角色和启动器。关掉「摄像头面捕」可仅启动角色。
 最小化启动器后，界面会退出以节省内存，托盘图标继续管理角色、绿幕和面捕。
 单击任务栏通知区域的 MYLG 图标或再次启动 MYLG Launcher.exe 即可恢复界面。
 请用启动器的「收起绿幕」保持 OBS 采集。右键托盘可显示绿幕或退出 MYLG。
 如需保留最小化窗口，请完全退出后双击 Start-NoTray.cmd，本次启动不使用托盘。
 开启面捕后可在「表情校准」中校准。四档输出均可在启动器中选择。
-本版对已验证的模型与依赖自动启用精简解析。设置环境变量 MYLG_COMPACT_FACE=0 可改用标准解析。
+默认优先启动 C++ 面捕。程序缺失、启动失败或异常退出时，启动器会尝试一次 Python 回退。
+可在面捕状态栏或托盘图标提示中查看当前使用的面捕程序。回退后已保存的校准和嘴巴幅度仍然生效。
+如需直接使用 Python，请完整退出启动器和托盘后双击 Start-Python.cmd。此设置仅对本次启动有效。
+环境变量 MYLG_CAPTURE_BACKEND=python 可强制选择 Python。MYLG_COMPACT_FACE=0 可使用 Python 标准解析。
 通过「OBS 输出」导入对应场景集合。切换到极限模式时也请切换 OBS 场景。
 如需恢复原版 Unity 图形接口选择、全精度和逐帧绘制，请先退出启动器和角色。
-双击 Start-Original.cmd 可使用兼容渲染。完整回退到 1.4.4 请改用原版目录。
+双击 Start-Original.cmd 可使用兼容渲染。完整回退到 1.4.5 请退出托盘并改用原版目录。
 
 本项目为非官方作品。示例角色由《原神》芙宁娜模型修改而来，原角色设计归米哈游所有。
-项目由 JACKjack403 整理。面捕使用 Google MediaPipe Face Landmarker 和 OpenCV。
+项目由 JACKjack403 整理。面捕使用 Google MediaPipe Face Landmarker，Python 路径还使用 OpenCV。
+原生组件的许可和声明见 Tools/NativeNotices.txt。
 Python 许可位于 .venv/Scripts/LICENSE.txt。依赖版本见 requirements.txt，
 各组件的许可和声明随附在 .venv/Scripts/Lib/site-packages 目录内。
 """, encoding="utf-8-sig")

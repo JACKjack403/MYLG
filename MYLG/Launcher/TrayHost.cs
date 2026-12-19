@@ -67,6 +67,9 @@ namespace OCLive
         readonly SessionJob job=new SessionJob();
         readonly int pid=Process.GetCurrentProcess().Id;
         Process panel, player, tracker;
+        CaptureKind captureKind;
+        string trackerArgs;
+        char lastMouth;
         GreenScreen window;
         MenuItem toggle;
         bool detaching, reopen, listening, releasing, exiting, pending, testing;
@@ -141,10 +144,15 @@ namespace OCLive
                 UseShellExecute=false,WorkingDirectory=folder,CreateNoWindow=pipes,
                 RedirectStandardInput=pipes,RedirectStandardOutput=pipes
             });
+            Own(child);
+            return child;
+        }
+
+        void Own(Process child)
+        {
             job.Add(child);
             child.Exited+=delegate { Post(Poll); };
             child.EnableRaisingEvents=true;
-            return child;
         }
 
         void Open()
@@ -186,14 +194,16 @@ namespace OCLive
             string reply="ok";
             try
             {
-                CollectExited();
+                // Honor the user's stop before considering a native retry.
+                if (parts[0]!="release") CollectExited();
                 switch (parts[0])
                 {
                     case "state":
-                        reply=(player==null ? 0 : player.Id)+" "+(tracker==null || releasing ? 0 : tracker.Id)+" "+snapshot;
+                        reply=(player==null ? 0 : player.Id)+" "+snapshot;
                         break;
                     case "play": reply=StartPlayer(Unpack(data)).ToString(); break;
-                    case "capture": reply=StartTracker(Unpack(data)).ToString(); break;
+                    case "capture": StartTracker(Unpack(data)); reply=TrackerInfo(); break;
+                    case "tracker": reply=TrackerInfo(); break;
                     case "listen":
                         listening=tracker!=null && !releasing && data==tracker.Id.ToString();
                         if (listening)
@@ -234,11 +244,23 @@ namespace OCLive
             return player.Id;
         }
 
-        int StartTracker(string args)
+        string TrackerInfo()
+        {
+            return (tracker==null || releasing ? 0 : tracker.Id)+" "+captureKind;
+        }
+
+        void StartTracker(string args)
         {
             if (player==null || tracker!=null || exiting) throw new InvalidOperationException("面捕正在切换。");
-            args+=" --watch-pid "+player.Id+" --watch-pid "+pid+" --stop-on-eof";
-            var source=tracker=Launch(Path.Combine(root,@".venv\Scripts\python.exe"),args,root,true);
+            trackerArgs=args+" --watch-pid "+player.Id+" --watch-pid "+pid+" --stop-on-eof";
+            lastMouth='\0';
+            LaunchTracker(false);
+        }
+
+        void LaunchTracker(bool retry)
+        {
+            var source=tracker=CaptureBackend.Start(root,trackerArgs,retry,out captureKind);
+            Own(source);
             releasing=listening=false;
             lastCal=lastInput=null;
             source.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e) {
@@ -252,8 +274,8 @@ namespace OCLive
                 });
             };
             source.BeginOutputReadLine();
+            if (retry && lastMouth!='\0') Key(lastMouth);
             RefreshWindow(false);
-            return source.Id;
         }
 
         bool Key(char key)
@@ -263,6 +285,7 @@ namespace OCLive
             {
                 tracker.StandardInput.BaseStream.WriteByte((byte)key);
                 tracker.StandardInput.BaseStream.Flush();
+                if (key>='0' && key<='8') lastMouth=key;
                 return true;
             }
             catch (IOException) { return false; }
@@ -297,7 +320,8 @@ namespace OCLive
             if (window!=null && !player.HasExited && !exiting) window.Update(change);
             toggle.Enabled=window!=null && window.Ready && !exiting;
             toggle.Text=window==null || window.Parked ? "显示绿幕" : "收起绿幕";
-            icon.Text=player==null ? "MYLG" : tracker==null || releasing ? "MYLG · 角色运行中" : "MYLG · 角色和面捕运行中";
+            icon.Text=player==null ? "MYLG" : tracker==null || releasing ? "MYLG · 角色运行中" :
+                "MYLG · 角色和面捕运行中 · "+CaptureBackend.Label(captureKind);
             timer.Interval=exiting ? 250 : window==null || !window.Ready ? 60 : window.Watching ? 3000 : 350;
             timer.Enabled=exiting || player!=null || tracker!=null;
         }
@@ -314,10 +338,20 @@ namespace OCLive
             }
             if (tracker!=null && tracker.HasExited)
             {
-                if (!releasing && !exiting && panel==null && !testing)
-                    icon.ShowBalloonTip(3000,"MYLG","面捕已断开，点击托盘图标检查摄像头。",ToolTipIcon.Warning);
+                bool unexpected=!releasing && !exiting && player!=null && !player.HasExited;
+                bool retry=unexpected && CaptureBackend.Retry(captureKind,tracker);
                 tracker.Dispose(); tracker=null;
                 releasing=listening=false;
+                // Only the owner retries, even with the WPF panel open. The
+                // panel re-attaches using 'tracker' when its old PID exits.
+                if (retry)
+                {
+                    try { LaunchTracker(true); return; }
+                    catch (System.ComponentModel.Win32Exception) { }
+                    catch (IOException) { }
+                }
+                if (unexpected && panel==null && !testing)
+                    icon.ShowBalloonTip(3000,"MYLG","面捕已断开，点击托盘图标检查摄像头。",ToolTipIcon.Warning);
             }
         }
 

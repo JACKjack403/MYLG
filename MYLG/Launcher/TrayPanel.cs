@@ -157,6 +157,36 @@ namespace OCLive
             catch (ArgumentException) { return null; }
         }
 
+        Process TrayTracker(string args)
+        {
+            // An incompatible native executable may already have exited by
+            // the time we read its PID. Ask the owner about its replacement.
+            string request=args==null ? "tracker" : "capture "+TrayPanel.Pack(args);
+            for(int i=0;i<2;i++)
+            {
+                string[] info=tray.Request(request).Split(' ');
+                if (info[0]=="0") return null;
+                var source=Attach(info[0]);
+                if (source!=null)
+                {
+                    // Retain the process handle through the exit notification.
+                    try
+                    {
+                        if (source.Handle!=IntPtr.Zero && !source.HasExited)
+                        {
+                            captureKind=(CaptureKind)Enum.Parse(typeof(CaptureKind),info[1]);
+                            return source;
+                        }
+                    }
+                    catch (InvalidOperationException) { }
+                    catch (System.ComponentModel.Win32Exception) { }
+                    source.Dispose();
+                }
+                request="tracker";
+            }
+            return null;
+        }
+
         void Connect()
         {
             tray=new TrayPanel(delegate(string message) {
@@ -167,13 +197,13 @@ namespace OCLive
                 }));
             });
             string[] data=tray.Request("state").Split(' ');
-            RestorePanel(data[2]);
+            RestorePanel(data[1]);
             player=Attach(data[0]);
             if (player!=null)
             {
                 playerReady=true;
                 WatchExit(player);
-                tracker=Attach(data[1]);
+                tracker=TrayTracker(null);
                 Get<CheckBox>("Camera").IsChecked=tracker!=null;
                 if (tracker!=null)
                 {

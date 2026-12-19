@@ -20,9 +20,10 @@ namespace OCLive
             {
                 string name=Process.GetCurrentProcess().ProcessName;
                 if (name=="MYLG") return DummyPlayer.Run();
-                if (name=="python") return Capture(args);
-                if (args.Length==0 || args[0]=="--runtime") return Check(args.Length>0);
+                if (name=="python" || name=="MYLG Capture") return Capture(args,name=="MYLG Capture");
+                if (args[0]=="--stub" || args[0]=="--runtime") return Check(args[0]=="--runtime",args[1]);
                 if (args[0]=="--panel") return Panel();
+                if (args[0]=="--direct") return Direct();
                 if (args[0]=="--bench")
                 {
                     using (var done=EventWaitHandle.OpenExisting(args[1]))
@@ -44,10 +45,35 @@ namespace OCLive
                 ? Program.RunWindow(true,null,true) : Program.TestPanel();
         }
 
-        static int Capture(string[] args)
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static int Direct() { return Program.TestDirect(); }
+
+        public static string Backend { get { return Environment.GetEnvironmentVariable("TEST_BACKEND"); } }
+
+        public static CaptureKind Expected
+        {
+            get { return Backend=="Native" ? CaptureKind.Native :
+                Backend=="Backup" || Backend=="Missing" ? CaptureKind.Backup : CaptureKind.Python; }
+        }
+
+        static int Capture(string[] args,bool native)
         {
             if (args.Count(a=>a=="--watch-pid")!=2 || !args.Contains("--stop-on-eof") || args.Contains("--camera"))
                 throw new Exception("Incorrect camera safety flags");
+            if (Environment.GetEnvironmentVariable("TEST_BENCH")!="1")
+            {
+                if (native!=(args[0]=="--video") || (!native && args[0]!="-u") ||
+                    (Backend!="Review" && !args.Contains("replay test.avi")) ||
+                    !args.Contains("--profile") || !args.Contains("--studio") ||
+                    !args.Contains("--mouth-level") || !args.Contains("--hz"))
+                    throw new Exception("Capture arguments lost: "+String.Join(" ",args));
+                if (native && Backend=="Backup")
+                {
+                    File.AppendAllText("attempts","+");
+                    Thread.Sleep(250); // Include recovery with the panel already gone.
+                    return 42;
+                }
+            }
             string id=Process.GetCurrentProcess().Id.ToString();
             var path=id+".keys";
             File.WriteAllText("tracking",id);
@@ -100,13 +126,17 @@ namespace OCLive
             catch (ArgumentException) { return true; }
         }
 
-        static int Check(bool runtime)
+        static int Check(bool runtime,string backend)
         {
             string id=@"Local\MYLGTrayTest"+Guid.NewGuid().ToString("N");
             Environment.SetEnvironmentVariable("TEST_MUTEX",id);
             Environment.SetEnvironmentVariable("MYLG_NO_TRAY",null);
+            Environment.SetEnvironmentVariable("TEST_BACKEND",backend);
+            Environment.SetEnvironmentVariable("MYLG_CAPTURE_BACKEND",backend=="Python" ? "python" : null);
+            Environment.SetEnvironmentVariable("MYLG_COMPACT_FACE",null);
+            Environment.SetEnvironmentVariable("MYLG_CAPTURE_COMPAT",null);
             Environment.SetEnvironmentVariable("OC_LIVE_CALIBRATION_TEST",runtime ? "1" : null);
-            Log("Isolated session "+id);
+            Log("Isolated session "+id+" for "+backend);
             var owner=Start("--owner");
             int player=0,tracker=0;
             for (int n=1;n<=3;n++)
@@ -133,6 +163,10 @@ namespace OCLive
             }
             if (!owner.WaitForExit(5000) || owner.ExitCode!=0 || !Gone(player) || !Gone(tracker))
                 throw new Exception("Session did not exit cleanly");
+            var direct=Start("--direct");
+            if (!direct.WaitForExit(20000) || direct.ExitCode!=0) throw new Exception("Direct session failed");
+            if (backend=="Backup" && File.ReadAllText("attempts")!="+++") throw new Exception("Unexpected retry count");
+            Log("PASS "+backend+" in tray and --no-tray, selected "+Expected);
             if (runtime)
             {
                 Log("PASS packaged player + MediaPipe, two restores, live preview, UDP feedback, tracker restart and clean exit");
@@ -160,6 +194,33 @@ namespace OCLive
 
     sealed partial class Program
     {
+        public static int TestDirect()
+        {
+            var app=new Application();
+            var ui=new Program(true);
+            var poll=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(80) };
+            poll.Tick+=delegate {
+                if (!ui.receiving || !ui.seesFace) return;
+                poll.Stop();
+                ui.CheckRoute();
+                ui.closeAfterStop=true;
+                ui.Stop();
+            };
+            ui.win.ContentRendered+=delegate {
+                ui.Get<CheckBox>("Camera").IsChecked=true;
+                ui.StartPlayer(Path.Combine(ui.root,@"Build\Windows\MYLG.exe"));
+                poll.Start();
+            };
+            return app.Run(ui.win);
+        }
+
+        void CheckRoute()
+        {
+            string name=captureKind==CaptureKind.Native ? "MYLG Capture" : "python";
+            if (tracker==null || tracker.ProcessName!=name || captureKind!=TrayScenario.Expected)
+                throw new Exception("Unexpected route "+captureKind+" wanted "+TrayScenario.Expected);
+        }
+
         public static int TestPanel()
         {
             var app=new Application();
@@ -192,9 +253,22 @@ namespace OCLive
                 StartPlayer(Path.Combine(root,@"Build\Windows\MYLG.exe"));
                 File.WriteAllText("actor",player.Id.ToString());
                 if (runtime) win.Closed+=delegate { File.WriteAllText("tracking",tracker.Id.ToString()); };
-                win.WindowState=WindowState.Minimized; // Before the first ready event.
+                if (runtime && TrayScenario.Backend=="Backup")
+                {
+                    // The test needs to record the post-fallback PID here.
+                    var wait=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(80) };
+                    wait.Tick+=delegate {
+                        if (!receiving) return;
+                        wait.Stop();
+                        CheckRoute();
+                        win.WindowState=WindowState.Minimized;
+                    };
+                    wait.Start();
+                }
+                else win.WindowState=WindowState.Minimized; // Before the first ready event.
                 return;
             }
+            CheckRoute();
             if (player.Id.ToString()!=File.ReadAllText("actor") || tracker.Id.ToString()!=File.ReadAllText("tracking") ||
                 index!=2 || !CameraOn || !narrow || !screenReady || selectedKey!=testDevice) throw new Exception("Restore failed");
             var timer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(80) };
@@ -229,6 +303,7 @@ namespace OCLive
                     }
                     else if (restarting && receiving)
                     {
+                        CheckRoute();
                         timer.Stop();
                         closeAfterStop=true;
                         Stop();

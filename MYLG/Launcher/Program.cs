@@ -19,7 +19,7 @@ using FilePath = System.IO.Path;
 
 [assembly: AssemblyTitle("MYLG Launcher")]
 [assembly: AssemblyProduct("MYLG")]
-[assembly: AssemblyVersion("1.4.5.0")]
+[assembly: AssemblyVersion("1.4.6.0")]
 [assembly: AssemblyDescription("Make You Live Again")]
 
 namespace OCLive
@@ -49,6 +49,7 @@ namespace OCLive
         bool UseNarrow { get { return !Extreme && narrow; } }
         string CollectionName { get { return ObsScene.Collection(UseNarrow,Extreme); } }
         Process player, tracker;
+        CaptureKind captureKind;
         GreenScreen greenScreen;
         bool stopping, closeAfterStop, playerReady, releasing, windowCheckQueued;
         DateTime started;
@@ -341,9 +342,9 @@ namespace OCLive
             bool face=parts[2]=="1";
             CameraState(face ? "跟踪中" : "寻找人脸");
             bool missing=face && !receiving;
-            Status(!face ? "未检测到人脸，请点「查看取景」调整位置" :
+            Status(CaptureBackend.Label(captureKind)+" · "+(!face ? "未检测到人脸，请点「查看取景」调整位置" :
                    missing ? "已检测到人脸 · 等待角色接收" :
-                   "面捕中 · "+parts[1]+" Hz · "+(hasProfile ? "已应用校准" : Mode.Label), !face || missing);
+                   "面捕中 · "+parts[1]+" Hz · "+(hasProfile ? "已应用校准" : Mode.Label)), !face || missing);
         }
 
         void ListenToTracker(Process source)
@@ -371,12 +372,11 @@ namespace OCLive
                 Status("原摄像头未连接，请重新选择设备",true);
                 return;
             }
-            var info=new ProcessStartInfo(FilePath.Combine(root,@".venv\Scripts\python.exe"), CaptureArgs()) {
-                WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,
-                RedirectStandardInput=true,RedirectStandardOutput=true };
             try
             {
-                tracker=tray!=null ? tray.Launch("capture",info.Arguments) : Process.Start(info);
+                string args=CaptureArgs();
+                tracker=tray!=null ? TrayTracker(args) : CaptureBackend.Start(root,args,false,out captureKind);
+                if (tracker==null) throw new IOException("面捕进程已退出");
                 ListenToTracker(tracker);
                 if (calOpen) CalibrationCommand(calPending ? 'C' : 'M');
                 UpdateCameraControls();
@@ -387,8 +387,37 @@ namespace OCLive
             {
                 Get<CheckBox>("Camera").IsChecked=false;
                 ReleaseTracker();
-                Status("面捕启动失败，请检查 Python 环境",true);
+                Status("面捕启动失败，请检查 Tools 和 .venv 是否完整",true);
             }
+        }
+
+        bool RestoreCapture()
+        {
+            // The tray owns its child even if no WPF panel is open. Only
+            // --no-tray launches the backup directly from this dispatcher.
+            var previous=tracker;
+            try
+            {
+                var next=tray!=null ? TrayTracker(null) :
+                    CaptureBackend.Retry(captureKind,previous) ? CaptureBackend.Start(root,CaptureArgs(),true,out captureKind) : null;
+                if (next==null) return false;
+                previous.Dispose();
+                tracker=next;
+                bool startGuide=calPending;
+                EndCalibration();
+                calPending=startGuide;
+                ListenToTracker(tracker);
+                if (calOpen) CalibrationCommand(calPending ? 'C' : 'M');
+                if (previewOpen) CalibrationCommand('P');
+                UpdateCameraControls();
+                CameraState("连接中");
+                Status("正在使用 Python 重新连接摄像头…");
+                return true;
+            }
+            catch (System.ComponentModel.Win32Exception) { }
+            catch (IOException) { }
+            catch (InvalidOperationException) { }
+            return false;
         }
 
         void ReleaseTracker()
@@ -533,6 +562,12 @@ namespace OCLive
             }
             if (tracker!=null && tracker.HasExited)
             {
+                if (!releasing && CameraOn && captureKind==CaptureKind.Native && RestoreCapture())
+                {
+                    ScheduleWatchdog();
+                    MinimizeToTray();
+                    return;
+                }
                 EndCalibration();
                 Preview(false);
                 bool unexpected=!releasing;
