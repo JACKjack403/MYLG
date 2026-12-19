@@ -1,8 +1,8 @@
 ﻿# From the workspace run Tools/Stage-Bench14.ps1 first. Uses only the archived
 # reference and candidate test copies, pre-recorded sample and an isolated desktop.
-# Use -Cases original,14 with a 1.4.3 reference staged by -Reference.
+# Use -Cases 144,145 with the v1.4.4 worktree staged by -Reference.
 param([int]$Rounds=4, [int]$Samples=12, [string[]]$Modes=@('quality','balanced','eco'),[switch]$MatchCapture,[switch]$LowRate,
-    [ValidateSet('13','original','14','stock','narrow','jobs','full','compact','d11','d11compact','native')][string[]]$Cases=@('13','14'),[string]$Name='comparison',[int]$Warmup=6,[switch]$HighRate)
+    [ValidateSet('13','original','14','144','145','stock','narrow','jobs','full','compact','d11','d11compact','native')][string[]]$Cases=@('13','14'),[string]$Name='comparison',[int]$Warmup=6,[switch]$HighRate)
 $ErrorActionPreference='Stop'
 if($Name -notmatch '^[a-zA-Z0-9_-]+$' -or $Samples -lt 3 -or $Warmup -lt 1 -or $Rounds -lt 1) {throw 'Invalid run options'}
 $live=Split-Path $PSScriptRoot
@@ -27,7 +27,7 @@ function Get-ProcSample($items) {
 function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
     $version=if ($ver -eq '13'){'13'}else{'14'}
     $extra=@{d11='-force-d3d11';d11compact='-force-d3d11';stock='--stock-render';narrow='--narrow';jobs='-job-worker-count 3';full='--full-resolve';native='--stock-render --full-resolve'}[$ver]
-    $where=if($ver -eq 'original'){Join-Path $base 'load13'}else{Join-Path $base "load$version"}
+    $where=if($ver -in 'original','144'){Join-Path $base 'load13'}else{Join-Path $base "load$version"}
     $exe=Join-Path $where 'Bench13.exe'
     $log="$dst\$Name-$round-$mode-$ver.log"
     if(Test-Path $log){throw "Log already exists: $log"}
@@ -42,7 +42,12 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
     $job=Start-Job -ArgumentList $desktop,$exe,$tail,$where,$extra,$ver -ScriptBlock {
         param($desktop,$exe,$tail,$where,$extra,$ver)
         $env:MYLG_TEST_ARGS=$extra
-        $env:MYLG_COMPACT_FACE=if($ver -in @('compact','d11compact')){'1'}else{'0'}
+        $env:MYLG_COMPACT_FACE=if($ver -in @('compact','d11compact')){'1'}elseif($ver -notin '144','145'){'0'}
+        if ($ver -in '144','145') {
+            foreach($key in 'MYLG_ORIGINAL_RENDER','MYLG_CAPTURE_COMPAT','MYLG_NO_TRAY','MYLG_COMPACT_FACE') {
+                [Environment]::SetEnvironmentVariable($key,$null,'Process')
+            }
+        }
         $env:PYTHONDONTWRITEBYTECODE='1'
         & $desktop -FilePath $exe -Arguments $tail -WorkingDirectory $where -TimeoutSeconds 90
         if ($LASTEXITCODE){throw "Test host exited $LASTEXITCODE"}
@@ -56,7 +61,10 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
         } until ((Test-Path $log) -and (Select-String -Path $log -Pattern 'fps=\S+ udp=[1-9]'))
         $ui=Get-Process -Name Bench13 | Where-Object Path -eq $exe
         $player=Get-Process -Name MYLG | Where-Object Path -eq "$where\Build\Windows\MYLG.exe"
-        if (!$ui -or !$player) {throw "Missing player or launcher in $where"}
+        if (@($ui).Count -ne 1 -or @($player).Count -ne 1) {throw "Missing or duplicate player or launcher in $where"}
+        if ($ver -eq '145' -and ($ui.Modules.ModuleName -match '^(PresentationFramework|PresentationCore|wpfgfx|WindowsBase)')) {
+            throw 'WPF is still loaded in the tray host.'
+        }
         $python=Get-CimInstance Win32_Process -Filter "Name='python.exe'"
         $parents=@($python | Where-Object ParentProcessId -eq $ui.Id | Select-Object -ExpandProperty ProcessId)
         $workers=@($python | Where-Object ParentProcessId -in $parents | Select-Object -ExpandProperty ProcessId)
@@ -115,7 +123,14 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
     }
     if (!$fps.Count -or $count -lt $Samples*$hz*.75) {throw "Check frame rate and packets $log"}
     $logdata=Get-Content -LiteralPath $log -Raw
-    if ($logdata -notmatch "MYLG 1\.$($version[1])(\.[1-3])? portrait=") {throw "Wrong build $log"}
+    if ($logdata -notmatch "MYLG 1\.$($version[1])(\.[1-5])? portrait=") {throw "Wrong build $log"}
+    if ($ver -in '144','145') {
+        # The published v1.4.4 runtime retained its upstream 1.4.3 log string.
+        $stamp=if($ver -eq '144'){'1.4.3'}else{'1.4.5'}
+        if (!$logdata.Contains("MYLG $stamp portrait=") -or !$logdata.Contains('Direct3D 11.0') -or
+            !$logdata.Contains('resolve=center depth=16') -or !$logdata.Contains('kGfxThreadingModeNonThreaded') -or
+            !$logdata.Contains('job-worker-count value 1')) {throw "Wrong runtime flags: $log"}
+    }
     if ($ver -eq 'original' -and !$logdata.Contains("MYLG 1.4.3 portrait=")) {throw "Expected a 1.4.3 reference: $log"}
     if (!$logdata.Contains("OC mode=$mode size=")) {throw "Wrong camera mode $log"}
     if ($version -eq '14' -and !$logdata.Contains("stock=$($ver -in @('stock','native'))")) {throw "Renderer override failed $log"}

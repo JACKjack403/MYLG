@@ -1,8 +1,10 @@
 # MYLG VTuber Studio ｜ 一颗摄像头，让你的虚拟角色开播
 
-用普通摄像头驱动 3D 角色，再把画面送进 OBS。MYLG 1.4.3 面向 Windows 直播，随项目提供示例角色、Blender 源文件和 Unity 工程。
+用普通摄像头驱动 3D 角色，再把画面送进 OBS。MYLG 1.4.5 面向 Windows 直播，随项目提供示例角色、Blender 源文件和 Unity 工程。
 
-当前优化版保留四档分辨率、双倍超采样、输出帧率和面捕频率。使用 [MYLG Launcher.exe](MYLG/MYLG%20Launcher.exe) 启动。若显卡驱动或窗口采集出现兼容性问题，退出角色和启动器，双击 [Start-Original.cmd](MYLG/Start-Original.cmd) 可恢复本次会话的原版渲染设置。[性能对照与复测方法](MYLG/docs/performance.md)
+使用 [MYLG Launcher.exe](MYLG/MYLG%20Launcher.exe) 启动。最小化后，托盘管理角色和面捕，图形界面释放内存。单击托盘图标或再次启动程序即可恢复界面。若想保留传统任务栏窗口，完全退出后双击 [Start-NoTray.cmd](MYLG/Start-NoTray.cmd)。
+
+本版保留四档分辨率、双倍超采样、输出帧率、面捕模型和校准方式。[查看与 1.4.4 的实测对照及复测方法](MYLG/docs/background-145.md)
 
 ![MYLG 1.4.3 启动器与角色舞台](MYLG/docs/launcher.png)
 

@@ -14,6 +14,7 @@ def rows(path):
 def summarize(name):
     data = rows(folder/(name+'.csv'))
     groups = {}
+    paired = {row['Version'] for row in data} == {'144', '145'}
     for row in data:
         case = row['Version']
         tag = (case, row['Mode'], int(row['Hz']))
@@ -24,18 +25,37 @@ def summarize(name):
         path = folder / f"{name}-{i}-{tag[1]}-{case}.log"
         contents = path.read_text(encoding='utf-8-sig')
         version = case if case in ('12','13') else '14'
-        if not re.search(r'MYLG 1\.'+version[1]+r'(?:\.[1-3])? portrait=',contents) or 'Exception' in contents:
+        if not re.search(r'MYLG 1\.'+version[1]+r'(?:\.[1-5])? portrait=',contents) or 'Exception' in contents:
             raise ValueError(path)
         stamps = [(float(t),int(n)) for t,n in re.findall(r"t=([0-9.]+) fps=[0-9.]+ udp=([0-9]+)",contents) if float(t)>=6]
         if len(stamps)<3 or int(row['GPUSamples'])<6:
             raise ValueError('Short sample '+path.name)
         a,b = stamps[0],stamps[-1]
+        if paired:
+            # Late shutdown can include another Unity report after the tracker
+            # has closed. Use common 3 s report boundaries for both players.
+            stable = [point for point in stamps if 9 <= point[0] < 22]
+            if len(stable) == 5:
+                a,b = stable[0],stable[-1]
+            row.update(FromSec=a[0],FromPacket=a[1],ToSec=b[0],ToPacket=b[1],
+                       ReceivedHz=round((b[1]-a[1])/(b[0]-a[0]),5))
         sample[i] = {k:float(row[k]) for k in ('TotalCPUPercent','PlayerCPUmsSec','CaptureCPUmsSec','LauncherCPUmsSec',
-            'TotalWSMiB','TotalPrivateMiB','PlayerGPU3D','PlayerVRAMMiB','PlayerThreads','FPS')}
+            'LauncherWSMiB','PlayerWSMiB','CaptureWSMiB','TotalWSMiB','TotalPrivateMiB',
+            'PlayerGPU3D','PlayerVRAMMiB','PlayerThreads','FPS')}
         sample[i]['ReceivedHz'] = (b[1]-a[1])/(b[0]-a[0])
     out=[]
     if not groups or len({tuple(sorted(v)) for v in groups.values()})!=1:
         raise ValueError('Missing comparison pair')
+    if paired:
+        for case,mode,hz in groups:
+            if ('144',mode,hz) not in groups or ('145',mode,hz) not in groups:
+                raise ValueError('Missing player in '+mode)
+        with (folder/(name+'-runs.csv')).open('w',newline='',encoding='utf8') as dst:
+            fields = [k for k in data[0] if k != 'PythonPids']
+            writer = csv.DictWriter(dst,fields,extrasaction='ignore')
+            writer.writeheader()
+            for row in data:
+                writer.writerow(dict(row,Version='1.4.'+row['Version'][-1]))
     for (case,mode,hz),g in groups.items():
         row=dict(Version=case,Mode=mode,Hz=hz,Rounds=len(g))
         for key in next(iter(g.values())):

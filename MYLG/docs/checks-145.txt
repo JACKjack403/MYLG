@@ -1,0 +1,66 @@
+Unity 1.4.4 vs 1.4.5
+lighting   1920x1080  frames equal 6/6 (byte-identical PNGs 6)  changed pixels 0  max RGB delta 0/255
+           no per-frame lighting state lines emitted
+studio     1280x720  frames equal 330/330 (byte-identical PNGs 330)  changed pixels 0  max RGB delta 0/255
+           state lines equal 330/330  max numeric delta 0
+motion     960x540  frames equal 330/330 (byte-identical PNGs 330)  changed pixels 0  max RGB delta 0/255
+           state lines equal 1650/1650  max numeric delta 0
+expression 960x540  frames equal 450/450 (byte-identical PNGs 450)  changed pixels 0  max RGB delta 0/255
+           state lines equal 450/450  max numeric delta 0
+framing    400x384  frames equal 600/600 (byte-identical PNGs 600)  changed pixels 0  max RGB delta 0/255
+           framing positions and margins equal 600/600
+PASS  frames equal 1716/1716  state lines equal 2430/2430  changed pixels 0  max RGB delta 0/255  max numeric delta 0
+
+Unity windows
+balanced  3/3  changedBytes=0
+quality  3/3  changedBytes=0
+eco  3/3  changedBytes=0
+extreme  3/3  changedBytes=0
+narrow-balanced  3/3  changedBytes=0
+
+Clothing bounds and geometry restoration
+PASS crop balanced 30 Hz: active=600/600, triangles=12614, minGapMm=35.16, restore=OK
+PASS crop balanced 60 Hz: active=1200/1200, triangles=12614, minGapMm=35.04, restore=OK
+PASS crop extreme 30 Hz: active=600/600, triangles=29832, minGapMm=19.14, restore=OK
+PASS crop extreme 60 Hz: active=1200/1200, triangles=29832, minGapMm=19.10, restore=OK
+
+Capture replay comparisons by rate, flags and calibration status
+PASS startup, explicit opt-outs, model/DLL checks, parser recovery and calibration
+PASS (15, '--studio', False): 120 identical packets, 22 blank frames, recovery, a513ba13e93f83e1aa2c14e2de905a442c02d3414031325ab1efb3e3b1519a45
+PASS (20, '--studio', True): 120 identical packets, 22 blank frames, recovery, a1c494873e790aa1b2d9d3c00046feaf7ddcd8d4f82603db5e2d29f491e48a01
+PASS (30, '--studio', False): 120 identical packets, 22 blank frames, recovery, 57ade3e900011fe7d2f74288da6e7a707bd32185582c6e395af430862075c0cd
+PASS (60, '--studio', True): 120 identical packets, 22 blank frames, recovery, b0046a5381b67464fffb8f6af9408da929d1f499d1eb29931e748e229f687600
+PASS (30, '--studio --no-gaze', True): 120 identical packets, 22 blank frames, recovery, 9a1e7e5cc85cbfb4fd05d9e5dffc619e774dd6b4caefa39f9a20a28fb7d97816
+PASS (30, '', False): 120 identical packets, 22 blank frames, recovery, 428c3e683c76f952f0854744583776869651de2dd4002963f832417940f1e11c
+PASS (30, '--legacy', False): 120 identical packets, 22 blank frames, recovery, 601b29c16a9549b413d46d9b11788f80f5665dea2a54d44f421d47dbdfcf7798
+PASS (15, '--studio', True): 120 identical packets, 22 blank frames, recovery, 1836c58a79f939a265f3002dbe35e40b1fc359ee4fe167be16c51cb432f8908c
+PASS (60, '--studio', False): 120 identical packets, 22 blank frames, recovery, 6c527c4ed116e7a78f469d9afe9904ba2ceb9217fd221d68219fde33492dae66
+
+Calibration and gaze
+PASS: identical poses, immediate recovery, periodic rescan, preview and calibration
+PASS: all rates, optional winks, speech, smiles, blink curve, saved neutral and gaze
+PASS: separated devices, reload, invalid file, missing face/receiver, retry, cancel, write failure, reset
+PASS: neutral, dead zone, signed limits and blink at four capture rates
+PASS: 30 packets x 36 bytes
+PASS: 30 packets x 28 bytes
+PASS: 4 rates, neutral, lips, independent brows, signed X/Z, rotation and invalid depth
+PASS: ['--studio'] 36 88 bytes
+PASS: ['--studio', '--no-gaze'] 36 88 bytes
+PASS: ['--studio', '--legacy'] 36 28 bytes
+PASS live mouth response: 35 62 73 62
+PASS WPF -> Python -> Unity feedback, save, process restart, cancel and reset
+
+Tray lifecycle, stubs
+run 1  PASS restore twice, preview, calibration, green screen, camera restart, graceful close and EOF HNMCPHNHN!
+run 2  PASS restore twice, preview, calibration, green screen, camera restart, graceful close and EOF HNMCPHNHN!
+run 3  PASS restore twice, preview, calibration, green screen, camera restart, graceful close and EOF HNMCPHNHN!
+run 4  PASS restore twice, preview, calibration, green screen, camera restart, graceful close and EOF HNMCPHNHN!
+run 5  PASS restore twice, preview, calibration, green screen, camera restart, graceful close and EOF HNMCPHNHN!
+run 6  PASS restore twice, preview, calibration, green screen, camera restart, graceful close and EOF HNMCPHNHN!
+run 7  PASS restore twice, preview, calibration, green screen, camera restart, graceful close and EOF HNMCPHNHN!
+run 8  PASS restore twice, preview, calibration, green screen, camera restart, graceful close and EOF HNMCPHNHN!
+
+Final package, tray test host with bundled player and tracker
+PASS no WPF modules in owner. Working set MiB 34.84
+PASS packaged player + MediaPipe, two restores, live preview, UDP feedback, tracker restart and clean exit
+PASS final integration

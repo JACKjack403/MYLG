@@ -8,7 +8,11 @@ using System.Windows.Threading;
 
 namespace OCLive
 {
+#if TRAY_BENCH
+    static class TrayReplay
+#else
     sealed partial class Program
+#endif
     {
         static string benchLog;
         static string benchInput;
@@ -18,6 +22,15 @@ namespace OCLive
             benchLog=args[0];
             benchInput=args[1];
             int selected=int.Parse(args[2]);
+#if TRAY_BENCH
+            var mode=PerformanceMode.All[selected];
+            string launch=String.Format(@"--mode {0} --output-fps {1} -screen-fullscreen 0 -screen-width {2} -screen-height {3} --capture-feedback -force-d3d11 -force-gfx-st -job-worker-count 1 {4} --test -logFile ""{5}""",
+                mode.Id,mode.OutputRates[0],mode.Width,mode.Height,Environment.GetEnvironmentVariable("MYLG_TEST_ARGS"),benchLog);
+            string capture=String.Format("-u Tools\\capture.py --video \"{0}\" --hz {1} --studio --mouth-level 4 --profile \"{2}\"",
+                benchInput,int.Parse(args[3]),Path.GetFullPath(@"diagnostics\v12\review-camera.json"));
+            using(var done=new EventWaitHandle(false,EventResetMode.ManualReset,args[4]))
+                return TrayHost.Benchmark(launch,capture,done);
+#else
             var app=new Application();
             var ui=new Program(true);
             ui.rates[selected]=int.Parse(args[3]);
@@ -42,6 +55,7 @@ namespace OCLive
                 callback.Unregister(null);
             }
             return 0;
+#endif
         }
     }
 
@@ -49,7 +63,14 @@ namespace OCLive
     {
         [STAThread] public static int Main(string[] args)
         {
-            try { return Program.Benchmark(args); }
+            try {
+#if TRAY_BENCH
+                if(args.Length==1 && args[0]=="--panel") return PanelEntry.Start(true,null,true);
+                return TrayReplay.Benchmark(args);
+#else
+                return Program.Benchmark(args);
+#endif
+            }
             catch(Exception ex) { File.WriteAllText(args[0]+".error",ex.ToString()); return 1; }
         }
     }

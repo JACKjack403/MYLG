@@ -1,5 +1,5 @@
 ﻿# Creates throwaway WPF test hosts. All archives remain read-only.
-param([string]$Reference, [switch]$Refresh,[switch]$CandidateOnly)
+param([string]$Reference, [switch]$Refresh,[switch]$CandidateOnly,[string]$PortablePython)
 $ErrorActionPreference='Stop'
 $live=Split-Path $PSScriptRoot
 $work=Join-Path $live 'diagnostics\compare14'
@@ -15,7 +15,11 @@ foreach($version in '13','14'){
     [void][IO.Directory]::CreateDirectory("$target\Build\Windows\MYLG_Data")
     [void][IO.Directory]::CreateDirectory("$target\Tools")
     [void][IO.Directory]::CreateDirectory("$target\Assets\OCLive")
-    if (!(Test-Path "$target\.venv")) {Copy-Item -LiteralPath "$source\.venv" -Destination $target -Recurse}
+    if (!(Test-Path "$target\.venv")) {
+        $python=if($PortablePython){$PortablePython}else{"$source\.venv"}
+        Copy-Item -LiteralPath $python -Destination "$target\.venv" -Recurse
+    }
+    if ($PortablePython -and !(Test-Path "$target\.venv\Scripts\python312._pth")) {throw 'Use a fresh staging directory with the unpacked runtime .venv'}
     foreach($dir in 'D3D12','MonoBleedingEdge'){ Copy-Item -LiteralPath "$source\Build\Windows\$dir" -Destination "$target\Build\Windows" -Force -Recurse }
     Get-ChildItem "$source\Build\Windows" -File | Where-Object {$_.Extension -in '.dll','.exe'} | Copy-Item -Destination "$target\Build\Windows" -Force
     Get-ChildItem "$source\Build\Windows\MYLG_Data" | Where-Object { $_.Name -notin 'Expressions','Motion','Studio','Mouth','Framing30','Framing60' -and $_.Extension -ne '.png' } | Copy-Item -Destination "$target\Build\Windows\MYLG_Data" -Force -Recurse
@@ -27,14 +31,18 @@ foreach($version in '13','14'){
     [void][IO.Directory]::CreateDirectory("$target\Launcher")
     Get-ChildItem -LiteralPath "$source\Launcher" | Copy-Item -Destination "$target\Launcher" -Recurse -Force
     $file=Join-Path $target 'Launcher\Program.cs'
-    $s=[IO.File]::ReadAllText($file)
-    $s=$s.Replace('"Tools\\test_capture.py 39540 40"', '"Tools\\capture.py --video \""+benchInput+"\""')
-    $s=$s.Replace('new ProcessStartInfo(exe,PlayerArgs())', 'new ProcessStartInfo(exe,PlayerArgs()+" "+Environment.GetEnvironmentVariable("MYLG_TEST_ARGS")+" --test -logFile \""+benchLog+"\"")')
-    if (!$s.Contains('benchInput') -or !$s.Contains('benchLog')){throw "Expected the original test mode hooks"}
-    [IO.File]::WriteAllText($file,$s)
+    $tray=Test-Path -LiteralPath "$target\Launcher\TrayHost.cs"
+    if (!$tray) {
+        $s=[IO.File]::ReadAllText($file)
+        $s=$s.Replace('"Tools\\test_capture.py 39540 40"', '"Tools\\capture.py --video \""+benchInput+"\""')
+        $s=$s.Replace('new ProcessStartInfo(exe,PlayerArgs())', 'new ProcessStartInfo(exe,PlayerArgs()+" "+Environment.GetEnvironmentVariable("MYLG_TEST_ARGS")+" --test -logFile \""+benchLog+"\"")')
+        if (!$s.Contains('benchInput') -or !$s.Contains('benchLog')){throw "Expected the original test mode hooks"}
+        [IO.File]::WriteAllText($file,$s)
+    }
     Push-Location $target
     try {
         $resources=@('/resource:Launcher\Window.xaml,ui','/resource:MYLG-Modes.json,obs')
+        if ($tray) { $resources+='/define:TRAY_BENCH'; $resources+='/win32icon:Launcher\Live.ico' }
         if (Test-Path 'Launcher\Stage\Aurora.png'){
             $resources+="/resource:Launcher\Stage\Aurora.png,aurora"
             if(Test-Path 'Launcher\Pack-Stage.ps1'){
