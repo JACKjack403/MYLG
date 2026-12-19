@@ -115,7 +115,7 @@ def compare(roots, log, folder, count, keys, pool):
           f"(byte-identical PNGs {identical_bytes})  changed pixels {pixels}  max RGB delta {peak}/255")
     if keys:
         print(f"           state lines equal {len(a) - len(changed)}/{len(a)}  max numeric delta {state_max:.7g}")
-    else:
+    elif log == "lighting":
         print("           no per-frame lighting state lines emitted")
     return count - len(different), len(a) - len(changed), pixels, peak, state_max
 
@@ -126,6 +126,7 @@ def main():
     parser.add_argument("candidate", type=Path)
     global narrow
     parser.add_argument('--narrow',action='store_true')
+    parser.add_argument('--framing',action='store_true',help='Also compare 600 extreme framing stress frames at 30 FPS')
     args = parser.parse_args()
     narrow = args.narrow
     roots = args.reference, args.candidate
@@ -136,12 +137,27 @@ def main():
                 summaries.append(compare(roots, *review, pool))
             except (OSError, ValueError, cv2.error) as exc:
                 print(f"FAIL {review[0]}: {exc}")
-    if len(summaries) != len(REVIEWS):
+        if args.framing:
+            if narrow:
+                parser.error('Extreme framing has no narrow variant')
+            def framing(root):
+                lines = (root / 'framing.log').read_text(encoding='utf-8-sig').splitlines()
+                rows = [line for line in lines if line.startswith('MYLG safe ')]
+                if len(rows) != 600 or any(not row.startswith(f'MYLG safe {i} ') for i,row in enumerate(rows)):
+                    raise ValueError(f'Incomplete framing review in {root}')
+                return rows
+            records_a, records_b = map(framing, roots)
+            if records_a != records_b:
+                raise ValueError('Framing state differs')
+            summaries.append(compare(roots, 'framing', 'Framing30', 600, (), pool))
+            print('           framing positions and margins equal 600/600')
+    if len(summaries) != len(REVIEWS) + int(args.framing):
         print("FAIL incomplete or invalid capture")
         return 1
     frames, states, pixels, peaks, deltas = zip(*summaries)
-    passed = sum(frames) == 1116 and sum(states) == 2430
-    print(f"{'PASS' if passed else 'FAIL'}  frames equal {sum(frames)}/1116  "
+    expected = 1716 if args.framing else 1116
+    passed = sum(frames) == expected and sum(states) == 2430
+    print(f"{'PASS' if passed else 'FAIL'}  frames equal {sum(frames)}/{expected}  "
           f"state lines equal {sum(states)}/2430  changed pixels {sum(pixels)}  "
           f"max RGB delta {max(peaks)}/255  max numeric delta {max(deltas):.7g}")
     return 0 if passed else 1

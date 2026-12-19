@@ -112,7 +112,7 @@ namespace OCLive
             }
             resolve.present=new CommandBuffer { name="MYLG portrait resolve" };
             display.AddCommandBuffer(CameraEvent.AfterEverything,resolve.present);
-            Debug.Log($"MYLG 1.4.3 portrait={width}x{target.height} resolve={(resolve.material ? "center" : "full")} depth={target.depth}");
+            Debug.Log($"MYLG 1.4.5 portrait={width}x{target.height} resolve={(resolve.material ? "center" : "full")} depth={target.depth}");
             if (Array.IndexOf(Environment.GetCommandLineArgs(),"--verify-window")>=0)
                 resolve.StartCoroutine(resolve.VerifyWindow());
         }

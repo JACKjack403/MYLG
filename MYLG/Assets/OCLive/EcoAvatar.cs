@@ -24,6 +24,7 @@ namespace OCLive
         PortraitMotion motion;
         PortraitExpression expression;
         IdleRedraw idleRedraw;
+        PortraitCrop crop;
         PortraitReview review;
         bool expressionReview;
         bool stageReview;
@@ -103,7 +104,8 @@ namespace OCLive
             if (head) body = new UpperBodyFollow(avatar,head,motionReview);
             else Debug.LogWarning("MYLG: 未找到頭骨，请手动指定 Head。");
             Renderer face = null, neck = null, jaw = null;
-            foreach (var r in avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            var renderers=avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            foreach (var r in renderers)
             {
                 if (!r.sharedMesh) continue;
                 if (!Application.isEditor && !original)
@@ -122,6 +124,8 @@ namespace OCLive
                     (r.name.StartsWith("04 • 双手") || r.name.StartsWith("07  袖口") || r.name.StartsWith("袖口收边")))
                     r.enabled=false;
             }
+            if (!Application.isEditor && !original && !stageReview && Array.IndexOf(args,"--full-geometry")<0)
+                crop=PortraitCrop.Create(output,renderers,mode==PerformanceMode.Extreme);
             if (head && neck && face)
                 lighting = new PortraitLighting(avatar, head, neck, face, jaw, body);
             else Debug.LogError("MYLG: 未找到头部或肩颈网格，无法更新下颌光影。");
@@ -300,9 +304,10 @@ namespace OCLive
             expression.ApplyEyes();
             motion?.Apply(dt);
             framing?.Apply(dt);
+            crop?.Update();
             lighting?.Apply(expression.Eyes,motion.Shadow,glints,shadow);
         }
 
-        void OnDestroy() { receiver?.Dispose(); review?.Dispose(); framingReview?.Dispose(); }
+        void OnDestroy() { crop?.Restore(); receiver?.Dispose(); review?.Dispose(); framingReview?.Dispose(); }
     }
 }
