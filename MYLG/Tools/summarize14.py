@@ -14,7 +14,8 @@ def rows(path):
 def summarize(name):
     data = rows(folder/(name+'.csv'))
     groups = {}
-    paired = {row['Version'] for row in data} == {'144', '145'}
+    versions = {row['Version'] for row in data}
+    paired = versions in ({'144', '145'}, {'145', '146'})
     for row in data:
         case = row['Version']
         tag = (case, row['Mode'], int(row['Hz']))
@@ -35,7 +36,13 @@ def summarize(name):
             # Late shutdown can include another Unity report after the tracker
             # has closed. Use common 3 s report boundaries for both players.
             stable = [point for point in stamps if 9 <= point[0] < 22]
-            if len(stable) == 5:
+            if '146' in versions:
+                # Both 1.4.5 and 1.4.6 use the unchanged 1.4.5 player.
+                stable = [point for point in stamps if 6 <= point[0] < 16]
+                if len(stable) < 3:
+                    raise ValueError('Insufficient steady samples ' + path.name)
+                a,b = stable[0],stable[-1]
+            elif len(stable) == 5:
                 a,b = stable[0],stable[-1]
             row.update(FromSec=a[0],FromPacket=a[1],ToSec=b[0],ToPacket=b[1],
                        ReceivedHz=round((b[1]-a[1])/(b[0]-a[0]),5))
@@ -48,7 +55,7 @@ def summarize(name):
         raise ValueError('Missing comparison pair')
     if paired:
         for case,mode,hz in groups:
-            if ('144',mode,hz) not in groups or ('145',mode,hz) not in groups:
+            if any((v,mode,hz) not in groups for v in versions):
                 raise ValueError('Missing player in '+mode)
         with (folder/(name+'-runs.csv')).open('w',newline='',encoding='utf8') as dst:
             fields = [k for k in data[0] if k != 'PythonPids']

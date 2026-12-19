@@ -24,6 +24,9 @@ foreach($version in '13','14'){
     Get-ChildItem "$source\Build\Windows" -File | Where-Object {$_.Extension -in '.dll','.exe'} | Copy-Item -Destination "$target\Build\Windows" -Force
     Get-ChildItem "$source\Build\Windows\MYLG_Data" | Where-Object { $_.Name -notin 'Expressions','Motion','Studio','Mouth','Framing30','Framing60' -and $_.Extension -ne '.png' } | Copy-Item -Destination "$target\Build\Windows\MYLG_Data" -Force -Recurse
     Get-ChildItem "$source\Tools" -File | Where-Object {$_.Extension -in '.py','.ps1','.task'} | Copy-Item -Destination "$target\Tools" -Force
+    if (Test-Path -LiteralPath "$source\Tools\MYLG Capture.exe") {
+        Copy-Item -LiteralPath "$source\Tools\MYLG Capture.exe" -Destination "$target\Tools" -Force
+    }
     Copy-Item -LiteralPath "$source\MYLG Launcher.exe" -Destination "$target\MYLG Launcher.next.exe" -Force
     Copy-Item -LiteralPath "$source\MYLG-Modes.json" -Destination $target -Force
     Copy-Item -LiteralPath "$source\Assets\OCLive\PerformanceMode.cs" -Destination "$target\Assets\OCLive" -Force
