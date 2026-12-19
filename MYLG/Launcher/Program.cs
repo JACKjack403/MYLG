@@ -329,6 +329,18 @@ namespace OCLive
             if (inbox!=null) inbox.Configure(win.WindowState==WindowState.Minimized,calOpen,previewOpen);
         }
 
+        // The classic taskbar mode keeps WPF alive while minimized. It can
+        // release its subscription too. Tray sessions do this in TrayHost.
+        bool reportsPaused;
+        void SyncDirectSubscription()
+        {
+            if (tray!=null || inbox==null || stopping || releasing) return;
+            bool pause=win.WindowState==WindowState.Minimized;
+            if (reportsPaused==pause) return;
+            if (!pause) inbox.RequestSnapshot();
+            if (CalibrationCommand(pause ? 'Q' : 'U')) reportsPaused=pause;
+        }
+
         void ReadReports(Process source)
         {
             if (source!=tracker || stopping || releasing || inbox==null) return;
@@ -358,6 +370,8 @@ namespace OCLive
             {
                 source.OutputDataReceived += (sender,e) => reports.Receive(e.Data);
                 source.BeginOutputReadLine();
+                reportsPaused=false;
+                SyncDirectSubscription();
             }
             WatchExit(source);
         }
@@ -493,6 +507,14 @@ namespace OCLive
 
         void ScheduleWatchdog()
         {
+            // On the direct path window events and process exits continue
+            // to work even with no panel heartbeat or dispatcher timer.
+            if (tray==null && greenScreen.Watching && greenScreen.Ready &&
+                win.WindowState==WindowState.Minimized)
+            {
+                timer.Stop();
+                return;
+            }
             // Keep fast polling only if system hooks were unavailable. A late
             // capture heartbeat also shortens the next check to its deadline.
             TimeSpan next=TimeSpan.FromMilliseconds(tray!=null || greenScreen.Watching ? 3000 : 350);
@@ -507,6 +529,7 @@ namespace OCLive
                 else if (remaining<next) next=TimeSpan.FromMilliseconds(Math.Max(10,remaining.TotalMilliseconds));
             }
             if (timer.Interval!=next) timer.Interval=next;
+            if (!timer.IsEnabled) timer.Start();
         }
 
         void Tick()
@@ -591,6 +614,7 @@ namespace OCLive
         {
             stopping=true;
             timer.Interval=TimeSpan.FromMilliseconds(350);
+            timer.Start();
             ReleaseTracker();
             started=DateTime.UtcNow;
             Button("Start").IsEnabled=false;
@@ -626,11 +650,14 @@ namespace OCLive
                 if (win.WindowState==WindowState.Minimized) {
                     Preview(false);
                     HidePanel();
+                    SyncDirectSubscription();
+                    if (tray==null && playerReady && !stopping) ScheduleWatchdog();
                     Get<Image>("Scene").Source=null;
                     MinimizeToTray();
                 }
                 else {
                     ApplyBackdrop();
+                    SyncDirectSubscription();
                     if (playerReady && !stopping) ScheduleWatchdog();
                 }
                 SyncAnimation();

@@ -87,6 +87,10 @@ namespace OCLive
                 {
                     File.AppendAllText(path,((char)key).ToString());
                     if (key=='C') output.WriteLine("CAL started 1 1 1 0 2 5 0 0 0 0 0 0");
+                    if (key=='U') {
+                        output.WriteLine("CAL loaded 1 1 1 -1 0 0 0 0 0 0 0 0");
+                        output.WriteLine("INPUT 30 1");
+                    }
                 }
                 File.AppendAllText(path,"!");
             }
@@ -199,8 +203,30 @@ namespace OCLive
             var app=new Application();
             var ui=new Program(true);
             var poll=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(80) };
+            int hidden=0;
+            int original=0;
             poll.Tick+=delegate {
+                if (hidden>0 && hidden<6)
+                {
+                    if (!ui.reportsPaused || (ui.greenScreen.Watching && ui.timer.IsEnabled))
+                        throw new Exception("Direct session did not pause notifications");
+                    if (++hidden==6)
+                    {
+                        ui.receiving=ui.seesFace=false;
+                        ui.win.WindowState=WindowState.Normal;
+                    }
+                    return;
+                }
                 if (!ui.receiving || !ui.seesFace) return;
+                if (hidden==0)
+                {
+                    original=ui.tracker.Id;
+                    hidden=1;
+                    ui.win.WindowState=WindowState.Minimized;
+                    return;
+                }
+                if (ui.reportsPaused || !ui.timer.IsEnabled || original!=ui.tracker.Id)
+                    throw new Exception("Direct subscription did not recover");
                 poll.Stop();
                 ui.CheckRoute();
                 ui.closeAfterStop=true;

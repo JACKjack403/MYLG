@@ -20,6 +20,16 @@ namespace OCLive
             get { lock (gate) return TimeSpan.FromSeconds(6)-heartbeat.Elapsed; }
         }
 
+        public void RequestSnapshot()
+        {
+            lock (gate)
+            {
+                heartbeat.Restart();
+                calKey=input=meterValues=calibration=preview=null;
+                statusChanged=false;
+            }
+        }
+
         void Schedule()
         {
             if (minimized || queued || (!statusChanged && calibration==null && preview==null)) return;

@@ -42,6 +42,8 @@ try {
             Copy-Item -LiteralPath "$root\Tools\test_capture.py","$root\Tools\test_calibration.py" -Destination "$test\Tools"
         } else {
             @'
+import os
+os.environ["OPENCV_OPENCL_RUNTIME"]="disabled"
 import cv2, matplotlib
 from pathlib import Path
 image=cv2.imread(str(Path(matplotlib.get_data_path())/'sample_data/grace_hopper.jpg'))
