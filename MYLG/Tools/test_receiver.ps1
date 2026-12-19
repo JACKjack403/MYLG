@@ -1,3 +1,4 @@
+param([switch]$Native)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 Add-Type -Path "$root/Assets/OCLive/EcoReceiver.cs"
@@ -69,9 +70,9 @@ try {
     'PASS: 88-byte studio face, signed lean, 80-byte rejection, infinity and legacy reset'
     $before=$receiver.Frames
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    $replay = Start-Process -FilePath "$root/.venv/Scripts/python.exe" -WindowStyle Hidden -PassThru -ArgumentList @(
-        ('"' + $PSScriptRoot + '\test_capture.py"'),$receiver.Port,90,'--studio'
-    ) -RedirectStandardOutput "$root/replay.log" -RedirectStandardError "$root/replay-error.log"
+    $senderArgs=@(('"' + $PSScriptRoot + '\test_capture.py"'),$receiver.Port,90,'--studio')
+    if ($Native) { $senderArgs+='--native' }
+    $replay = Start-Process -FilePath "$root/.venv/Scripts/python.exe" -WindowStyle Hidden -PassThru -ArgumentList $senderArgs -RedirectStandardOutput "$root/replay.log" -RedirectStandardError "$root/replay-error.log"
     $hi = $lo = 0
     $last = 0
     while (!$replay.HasExited -and $timer.Elapsed.TotalSeconds -lt 60) {
@@ -90,7 +91,8 @@ try {
         Get-Content "$root/replay-error.log" -Tail 25
         throw 'Replay failed'
     }
-    'PASS: MediaPipe -> Python UDP -> C# receiver -> neutral'
+    $backend=if ($Native) {'C++'} else {'Python'}
+    "PASS: MediaPipe -> $backend UDP -> C# receiver -> neutral"
 } finally {
     $sender.Dispose()
     $receiver.Dispose()

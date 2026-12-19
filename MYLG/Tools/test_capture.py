@@ -1,4 +1,4 @@
-"""Exercise capture.py on a rotating Matplotlib sample and a blank tail."""
+"""Exercise either production sender on a rotating sample and a blank tail."""
 import math
 import os
 from pathlib import Path
@@ -30,5 +30,9 @@ with tempfile.TemporaryDirectory() as folder:
         from test_calibration import integration
         integration(path)
         sys.exit(0)
-    subprocess.run([sys.executable, str(Path(__file__).with_name('capture.py')),
-                    '--video', path, '--port', sys.argv[1], *sys.argv[3:]], check=True, timeout=100)
+    args = sys.argv[3:]
+    program = [sys.executable, Path(__file__).with_name('capture.py')]
+    if '--native' in args:
+        args.remove('--native')
+        program = [Path(__file__).with_name('MYLG Capture.exe')]
+    subprocess.run([*program, '--video', path, '--port', sys.argv[1], *args], check=True, timeout=100)
