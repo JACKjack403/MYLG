@@ -18,6 +18,20 @@ if (!('MylgProcessSample' -as [type])) {
 using System;
 using System.Runtime.InteropServices;
 public static class MylgProcessSample {
+    [DllImport("gdi32.dll",ExactSpelling=true)]
+    static extern int D3DKMTGetProcessSchedulingPriorityClass(IntPtr process,out int priority);
+    public static int RenderClass(IntPtr process) {
+        int value;
+        try { return D3DKMTGetProcessSchedulingPriorityClass(process,out value)==0 ? value : -1; }
+        catch (EntryPointNotFoundException) { return -1; }
+    }
+    [DllImport("kernel32.dll",SetLastError=true)]
+    static extern bool QueryProcessCycleTime(IntPtr process,out ulong value);
+    public static ulong Cycles(IntPtr process) {
+        ulong value;
+        if (!QueryProcessCycleTime(process,out value)) throw new System.ComponentModel.Win32Exception();
+        return value;
+    }
     [DllImport("kernel32.dll",SetLastError=true)]
     static extern bool GetProcessIoCounters(IntPtr process, [Out] ulong[] counts);
     public static ulong Writes(IntPtr process) {
@@ -29,7 +43,7 @@ public static class MylgProcessSample {
 '@
 }
 function Get-ProcSample($items) {
-    $cpu=$ws=$commit=$threads=$writes=0.0
+    $cpu=$ws=$commit=$threads=$writes=$cycles=0.0
     foreach($proc in $items) {
         $proc.Refresh()
         if ($proc.HasExited) {throw "Process $($proc.Id) exited during measurement"}
@@ -38,8 +52,9 @@ function Get-ProcSample($items) {
         $commit+=$proc.PrivateMemorySize64
         $threads+=$proc.Threads.Count
         $writes+=[MylgProcessSample]::Writes($proc.Handle)
+        $cycles+=[MylgProcessSample]::Cycles($proc.Handle)
     }
-    [pscustomobject]@{CPU=$cpu;RAM=$ws/1MB;Private=$commit/1MB;Threads=$threads;Writes=$writes}
+    [pscustomobject]@{CPU=$cpu;RAM=$ws/1MB;Private=$commit/1MB;Threads=$threads;Writes=$writes;Cycles=$cycles}
 }
 function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
     $version=if ($ver -eq '13'){'13'}else{'14'}
@@ -102,6 +117,12 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
         $groups=[ordered]@{Launcher=$ui;Player=$player;Capture=$capture}
         Start-Sleep -Seconds $Warmup
         $values=[ordered]@{Round=$round;Mode=$mode;Version=$ver;Hz=$hz;PythonPids=($capture.Id -join '+')}
+        if ($Cases -contains '147') {
+            # Startup verification only, using the child process handle.
+            $values.PlayerPriority=$player.PriorityClass
+            $values.CapturePriority=$capture.PriorityClass -join '+'
+            $values.RenderPriority=[MylgProcessSample]::RenderClass($player.Handle)
+        }
         $pre=@{}
         foreach($k in $groups.Keys) { $pre[$k]=Get-ProcSample $groups[$k] }
         $values.StartQpc=[Diagnostics.Stopwatch]::GetTimestamp()
@@ -123,6 +144,7 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
             $values[$k+'PrivateMiB']=[Math]::Round($private,2)
             $values[$k+'Threads']=$post.Threads
             $values[$k+'Writes']=$post.Writes-$pre[$k].Writes
+            $values[$k+'MCyclesSec']=[Math]::Round(($post.Cycles-$pre[$k].Cycles)/1e6/$seconds,3)
             $cpu+=$use; $ram+=$rss; $commit+=$private
         }
         $values.TotalCPUmsSec=[Math]::Round($cpu,3)
@@ -136,6 +158,10 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
         else {throw "Test host did not exit normally, see $log"}
     }
     $fps=@()
+    if ($Cases -contains '147') {
+        $ticks=[IO.File]::ReadAllLines("$log.ticks")
+        $values.TrayTimerTicks=@($ticks | Where-Object { [long]$_ -ge $values.StartQpc -and [long]$_ -lt $values.EndQpc }).Count
+    }
     foreach ($line in Get-Content -LiteralPath $log){
         if ($line -match 'OC test: t=(\S+) fps=(\S+) udp=(\d+)') {
             if ([double]$Matches[1] -gt (3+$Warmup)) {$fps+=[double]$Matches[2]}

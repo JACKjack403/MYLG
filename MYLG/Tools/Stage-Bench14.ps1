@@ -35,6 +35,13 @@ foreach($version in '13','14'){
     Get-ChildItem -LiteralPath "$source\Launcher" | Copy-Item -Destination "$target\Launcher" -Recurse -Force
     $file=Join-Path $target 'Launcher\Program.cs'
     $tray=Test-Path -LiteralPath "$target\Launcher\TrayHost.cs"
+    if ($tray) {
+        $hostFile=Join-Path $target 'Launcher\TrayHost.cs'
+        $sourceText=[IO.File]::ReadAllText($hostFile)
+        $handler='timer.Tick+=delegate { Poll(); };'
+        if (!$sourceText.Contains($handler)) { throw 'Cannot locate tray timer in disposable host' }
+        [IO.File]::WriteAllText($hostFile,$sourceText.Replace($handler,'timer.Tick+=delegate { TrayReplay.RecordTick(); Poll(); };'))
+    }
     if (!$tray) {
         $s=[IO.File]::ReadAllText($file)
         $s=$s.Replace('"Tools\\test_capture.py 39540 40"', '"Tools\\capture.py --video \""+benchInput+"\""')

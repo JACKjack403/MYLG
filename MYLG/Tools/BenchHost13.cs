@@ -16,6 +16,12 @@ namespace OCLive
     {
         static string benchLog;
         static string benchInput;
+#if TRAY_BENCH
+        // The staged test hosts call this on their existing timer. Only
+        // timestamps are kept during the replay. No observer timer or pipe.
+        static readonly System.Collections.Generic.List<long> ticks=new System.Collections.Generic.List<long>(256);
+        internal static void RecordTick() { ticks.Add(System.Diagnostics.Stopwatch.GetTimestamp()); }
+#endif
         [STAThread]
         internal static int Benchmark(string[] args)
         {
@@ -29,7 +35,12 @@ namespace OCLive
             string capture=String.Format("-u Tools\\capture.py --video \"{0}\" --hz {1} --studio --mouth-level 4 --profile \"{2}\"",
                 benchInput,int.Parse(args[3]),Path.GetFullPath(@"diagnostics\v12\review-camera.json"));
             using(var done=new EventWaitHandle(false,EventResetMode.ManualReset,args[4]))
-                return TrayHost.Benchmark(launch,capture,done);
+            {
+                int code=TrayHost.Benchmark(launch,capture,done);
+                using(var stream=new StreamWriter(benchLog+".ticks"))
+                    foreach(long stamp in ticks) stream.WriteLine(stamp);
+                return code;
+            }
 #else
             var app=new Application();
             var ui=new Program(true);

@@ -2,7 +2,7 @@
 # No other process's frames, sensors, screens or inputs are observed.
 param([Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Name,
       [ValidateRange(2,12)][int]$Rounds=4,[ValidateRange(6,18)][int]$Seconds=12,
-      [ValidateRange(0,31)][int]$Adapter=0,
+      [ValidateRange(0,31)][int]$Adapter=0,[switch]$Heavy,[switch]$Sustained,
       [ValidateSet('quality','balanced')][string]$Mode='quality')
 $ErrorActionPreference='Stop'
 $app=Split-Path $PSScriptRoot
@@ -13,7 +13,9 @@ if (Get-Process MYLG,Bench13,Session147,Game14,obs64,r5apex* -ErrorAction Silent
 }
 if ((Test-Path $frames) -or (Test-Path "$out\$Name.csv")) {throw 'Choose a new session name'}
 $exe=& "$PSScriptRoot\Game14\Build.ps1" -Session
-$start=[Diagnostics.ProcessStartInfo]::new($exe,"$Seconds $Adapter ""$frames""")
+$preset=if ($Heavy) {'heavy'} else {'normal'}
+$continuity=if ($Sustained) {'sustained'} else {'separate'}
+$start=[Diagnostics.ProcessStartInfo]::new($exe,"$Seconds $Adapter ""$frames"" $preset $continuity")
 $start.RedirectStandardInput=$start.RedirectStandardOutput=$true
 $start.UseShellExecute=$false
 $start.CreateNoWindow=$true
@@ -25,9 +27,10 @@ try {
     }
     $ready.Result | Set-Content -LiteralPath "$out\$Name-device.txt"
     $run={
+        if (Get-Process r5apex* -ErrorAction SilentlyContinue) {throw 'Game in use. Stop synthetic workload.'}
         $workloadProcess.StandardInput.WriteLine('run')
         $done=$workloadProcess.StandardOutput.ReadLineAsync()
-        if (!$done.Wait(35000) -or $done.Result -notmatch '^done (\d+)$') { throw 'Workload interrupted' }
+        if (!$done.Wait(42000) -or $done.Result -notmatch '^done (\d+)$') { throw 'Workload interrupted' }
         [int]$Matches[1]
     }
     # The first and last segments are controls with no avatar running.
