@@ -189,8 +189,9 @@ def run():
             inference_ms = []
             cpu_start = time.process_time()
             last_timestamp = -1
-            cache_empty = os.environ.get('MYLG_CAPTURE_COMPAT') != '1'
+            optimize = os.environ.get('MYLG_CAPTURE_COMPAT') != '1'
             empty_frame = None
+            rgb = None
             retry_at = 0.
             tracking = False
             report_at = start + 3
@@ -240,15 +241,19 @@ def run():
                     face_found = False
                 else:
                     empty_frame = None
-                    image = mp.Image(image_format=mp.ImageFormat.SRGB,
-                                     data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+                    # Keep the original BGR frame independent for the preview
+                    # worker and the empty-frame cache. Only this loop owns RGB.
+                    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB, dst=rgb)
+                    image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+                    if not optimize:
+                        rgb = None
                     last_timestamp = max(last_timestamp + 1, int(1000 * (time.perf_counter() - start)))
                     before = time.perf_counter()
                     result = detect(image, last_timestamp)
                     del image
                     face_found = bool(result.face_blendshapes and result.facial_transformation_matrixes)
                     # Let MediaPipe search the full frame after losing its tracked face.
-                    if cache_empty and not tracking and not face_found:
+                    if optimize and not tracking and not face_found:
                         empty_frame = frame
                         retry_at = before + .25
                     tracking = face_found

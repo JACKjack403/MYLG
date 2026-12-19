@@ -1,4 +1,4 @@
-"""Opt-in MYLG sender adapter. No changes to MediaPipe or its global state.
+"""MYLG sender adapter for verified runtimes. No changes to installed packages.
 
 The sender consumes every blendshape and the pose matrix. MediaPipe still
 computes all landmarks. Only conversion of the unused points to Python is
@@ -87,8 +87,10 @@ class _CompactVideo:
     def __init__(self, tracker, fl):
         self.standard = tracker.detect_for_video
         self.handle = tracker._handle
-        # Keep the same serial dispatcher, signatures and error handling as
-        # detect_for_video. Never call the underlying DLL on a separate thread.
+        # Execute both native calls on the tracker's dedicated worker in one
+        # round trip. Its dispatcher handles nested calls from that same worker
+        # directly, with the original signatures and status checks.
+        self.submit = tracker._lib._worker.call
         self.detect = tracker._lib.MpFaceLandmarkerDetectForVideo
         self.release = tracker._lib.MpFaceLandmarkerCloseResult
         self.raw_type = fl.MpFaceLandmarkerResultC
@@ -99,6 +101,9 @@ class _CompactVideo:
     def __call__(self, image, timestamp):
         if not self.active:
             return self.standard(image, timestamp)
+        return self.submit(self._process, image, timestamp)
+
+    def _process(self, image, timestamp):
         try:
             raw = self.raw_type()
             pointer = ctypes.byref(raw)
@@ -131,8 +136,8 @@ class _CompactVideo:
 
 
 def video_detector(tracker, model):
-    """Choose a detector once per session. Standard mode is the default."""
-    if os.environ.get('MYLG_COMPACT_FACE') == '1' and os.environ.get('MYLG_CAPTURE_COMPAT') != '1':
+    """Use the official API on unverified builds and for explicit opt-outs."""
+    if os.environ.get('MYLG_COMPACT_FACE', '1') == '1' and os.environ.get('MYLG_CAPTURE_COMPAT') != '1':
         try:
             return _CompactVideo(tracker, _verify(tracker, model))
         except Exception as error:
