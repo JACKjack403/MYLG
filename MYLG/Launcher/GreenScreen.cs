@@ -78,8 +78,14 @@ namespace OCLive
             uint pid;
             if (Ready && GetWindowThreadProcessId(window,out pid)!=0 && pid==player.Id && IsWindowVisible(window))
                 return true;
-            player.Refresh();
-            IntPtr handle=player.MainWindowHandle;
+            IntPtr handle;
+            try { player.Refresh(); handle=player.MainWindowHandle; }
+            catch (InvalidOperationException)
+            {
+                if (!player.HasExited) throw;
+                window=IntPtr.Zero;
+                return false;
+            }
             if (handle==IntPtr.Zero || GetWindowThreadProcessId(handle,out pid)==0 || pid!=player.Id)
             {
                 window=IntPtr.Zero;

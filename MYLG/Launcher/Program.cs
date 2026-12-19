@@ -508,8 +508,15 @@ namespace OCLive
             }
             if (stopping)
             {
-                player.Refresh();
-                if (player.MainWindowHandle!=IntPtr.Zero) player.CloseMainWindow();
+                // The tracker exit callback may arrive while Unity is already
+                // processing a previous close request. Its own exit callback
+                // (or the next watchdog tick) will finish session cleanup.
+                try { player.Refresh(); player.CloseMainWindow(); }
+                catch (InvalidOperationException)
+                {
+                    if (!player.HasExited) throw;
+                    return;
+                }
                 if ((DateTime.UtcNow-started).TotalSeconds>8)
                 {
                     stopping=closeAfterStop=false; Button("Start").IsEnabled=true;
