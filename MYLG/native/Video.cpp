@@ -20,6 +20,9 @@
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#if defined(__x86_64__) && (defined(__clang__) || defined(__GNUC__))
+#include <tmmintrin.h>
+#endif
 
 namespace mylg {
 namespace {
@@ -56,10 +59,60 @@ struct Tap {
 };
 
 template<int Channels>
-void swapChannels(BYTE* __restrict dst, const BYTE* __restrict src, int width) {
+void scalarRow(BYTE* __restrict dst, const BYTE* __restrict src, int width) {
     for (int i = 0; i < width; ++i, src += Channels, dst += 3) {
         dst[0] = src[2]; dst[1] = src[1]; dst[2] = src[0];
     }
+}
+
+using ChannelRow = void (*)(BYTE*, const BYTE*, int);
+#if defined(__x86_64__) && (defined(__clang__) || defined(__GNUC__))
+// Consume exactly 16 BGR or BGRX pixels. No access to padding, the next row
+// or the bytes before a bottom-up frame. Four 12-byte results pack into 48 B.
+template<int Channels>
+__attribute__((target("ssse3")))
+void packedRow(BYTE* __restrict dst, const BYTE* __restrict src, int width) {
+    const auto mask = Channels == 3
+        ? _mm_setr_epi8(2,1,0, 5,4,3, 8,7,6, 11,10,9, -1,-1,-1,-1)
+        : _mm_setr_epi8(2,1,0, 6,5,4, 10,9,8, 14,13,12, -1,-1,-1,-1);
+    for (; width >= 16; width -= 16, dst += 48, src += 16*Channels) {
+        auto* input = reinterpret_cast<const __m128i*>(src);
+        auto a = _mm_loadu_si128(input);
+        auto b = _mm_loadu_si128(input+1);
+        auto c = _mm_loadu_si128(input+2);
+        __m128i d;
+        if constexpr (Channels == 3) {
+            d = _mm_srli_si128(c,4);
+            c = _mm_alignr_epi8(c,b,8);
+            b = _mm_alignr_epi8(b,a,12);
+        } else d = _mm_loadu_si128(input+3);
+        a = _mm_shuffle_epi8(a,mask);
+        b = _mm_shuffle_epi8(b,mask);
+        c = _mm_shuffle_epi8(c,mask);
+        d = _mm_shuffle_epi8(d,mask);
+        auto* output = reinterpret_cast<__m128i*>(dst);
+        _mm_storeu_si128(output,   _mm_or_si128(a, _mm_slli_si128(b,12)));
+        _mm_storeu_si128(output+1, _mm_or_si128(_mm_srli_si128(b,4), _mm_slli_si128(c,8)));
+        _mm_storeu_si128(output+2, _mm_or_si128(_mm_srli_si128(c,8), _mm_slli_si128(d,4)));
+    }
+    scalarRow<Channels>(dst,src,width);
+}
+#endif
+
+template<int Channels>
+ChannelRow selectRow() {
+#if defined(__x86_64__) && (defined(__clang__) || defined(__GNUC__))
+    if (__builtin_cpu_supports("ssse3")) return packedRow<Channels>;
+#endif
+    return scalarRow<Channels>;
+}
+
+void convertRows(BYTE* dst, const BYTE* top, int pitch, int w, int h, int channels) {
+    static const auto bgr = selectRow<3>();
+    static const auto bgrx = selectRow<4>();
+    const auto row = channels == 3 ? bgr : bgrx;
+    for (int i = 0; i < h; ++i)
+        row(dst + i*w*3, top + ptrdiff_t(i)*pitch, w);
 }
 
 // Input is a pointer to row zero, with signed pitch including any row padding.
@@ -69,12 +122,7 @@ void convert(Frame& out, const BYTE* top, int pitch, int w, int h, int channels)
     out.height = std::max(1, int(std::nearbyint(double(out.width) * h / w)));
     out.rgb.resize(size_t(out.width) * out.height * 3);
     if (w == out.width) {
-        for (int i = 0; i < h; ++i) {
-            auto* dst = out.rgb.data() + i * w * 3;
-            const auto* src = top + ptrdiff_t(i) * pitch;
-            if (channels == 3) swapChannels<3>(dst, src, w);
-            else swapChannels<4>(dst, src, w);
-        }
+        convertRows(out.rgb.data(), top, pitch, w, h, channels);
         return;
     }
     std::vector<Tap> columns;
@@ -192,16 +240,39 @@ void configureCamera(ICaptureGraphBuilder2* builder, IBaseFilter* source, int hz
     throw std::runtime_error("No usable camera format");
 }
 
+// The driver supplies the clock. Reject excess frames before copying them.
+// Allow normal delivery jitter, keep fractional phase (e.g. 30 -> 20 Hz)
+// and never build up a catch-up burst after a pause or a slow camera.
+class CameraCadence {
+    const double period;
+    double due = -1;
+public:
+    explicit CameraCadence(int hz) : period(1.0 / hz) {}
+    bool admit(double now) {
+        if (due < 0) due = now;
+        if (now < due - .4*period) return false;
+        // A source just above the cap can arrive almost .6 periods late
+        // after skipping a frame. Preserve phase throughout that range.
+        due = (now-due > .61*period ? now : due) + period;
+        return true;
+    }
+};
+
 // Only one pending sample. The streaming thread never waits for inference,
 // UDP, JPEG encoding or a slow window. A new sample supersedes a stale one.
 class LatestSample final : public ISampleGrabberCB {
     std::atomic<ULONG> refs{1};
     std::condition_variable arrival;
     std::mutex mutex;
+    CameraCadence cadence;
+    const int width, height, stride;
+    const size_t bytes, storage;
     std::vector<BYTE> pending;
     bool ready = false, invalid = false;
 public:
-    explicit LatestSample(size_t bytes) : pending(bytes) {}
+    LatestSample(int w, int h, int pitch, int hz)
+        : cadence(hz), width(w), height(h), stride(pitch), bytes(size_t(h)*pitch),
+          storage(w <= 640 ? size_t(w)*h*3 : bytes), pending(storage) {}
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** pp) override {
         if (!pp) return E_POINTER;
         *pp = nullptr;
@@ -217,17 +288,29 @@ public:
         return n;
     }
     HRESULT STDMETHODCALLTYPE SampleCB(double, IMediaSample*) override { return E_NOTIMPL; }
-    HRESULT STDMETHODCALLTYPE BufferCB(double, BYTE* bytes, LONG length) override {
+    HRESULT STDMETHODCALLTYPE BufferCB(double, BYTE* data, LONG length) override {
+        const auto now = std::chrono::steady_clock::now().time_since_epoch();
+        bool notify;
         {
             std::lock_guard lock(mutex);
-            invalid = !bytes || length < 0 || size_t(length) != pending.size();
-            if (!invalid) std::memcpy(pending.data(), bytes, pending.size());
+            invalid |= !data || length < 0 || size_t(length) != bytes;
+            if (!invalid) {
+                if (!cadence.admit(std::chrono::duration<double>(now).count())) return S_OK;
+                // The callback owns the borrowed DIB only until return. Fuse
+                // the mandatory copy, vertical flip and channel shuffle. Leave
+                // expensive resizing on the consumer for oversized cameras.
+                if (width <= 640)
+                    convertRows(pending.data(), data+(height-1)*stride, -stride, width, height, 3);
+                else std::memcpy(pending.data(), data, bytes);
+            }
+            notify = !ready;
             ready = true;
         }
-        arrival.notify_one();
+        if (notify) arrival.notify_one();
         return S_OK;
     }
     void take(std::vector<BYTE>& buffer) {
+        if (buffer.size()!=storage) buffer.resize(storage);
         std::unique_lock lock(mutex);
         if (!arrival.wait_for(lock, 3s, [&]{ return ready; }))
             throw std::runtime_error("Camera disconnected or timed out");
@@ -257,9 +340,9 @@ struct Camera {
         auto source = cameraAt(index);
         check(graph->AddFilter(source.Get(), L"Camera"), "Register camera");
         configureCamera(builder.Get(), source.Get(), hz);
-        connect(source.Get(), &PIN_CATEGORY_CAPTURE, &MEDIATYPE_Video);
+        connect(source.Get(), &PIN_CATEGORY_CAPTURE, &MEDIATYPE_Video, hz);
     }
-    void connect(IBaseFilter* source, const GUID* pin, const GUID* type) {
+    void connect(IBaseFilter* source, const GUID* pin, const GUID* type, int hz) {
         // Same graph output as CAP_DSHOW. The renderer has no camera window.
         constexpr CLSID nullRenderer{0xc1f400a4,0x3f08,0x11d3,{0x9f,0x0b,0,0x60,8,3,0x9e,0x37}};
         ComPtr<IBaseFilter> capture, sink;
@@ -285,8 +368,7 @@ struct Camera {
         width = bmp.biWidth;
         height = bmp.biHeight;
         stride = (width * 3 + 3) & ~3;
-        buffer.resize(size_t(height) * stride);
-        sample.Attach(new LatestSample(buffer.size()));
+        sample.Attach(new LatestSample(width, height, stride, hz));
         check(grabber->SetBufferSamples(FALSE), "Disable sample history");
         check(grabber->SetOneShot(FALSE), "Enable continuous camera");
         check(grabber->SetCallback(sample.Get(), 1), "Camera callback");
@@ -298,6 +380,12 @@ struct Camera {
         if (grabber) grabber->SetCallback(nullptr, 1);
     }
     void read(Frame& out) {
+        if (width <= 640) {
+            sample->take(out.rgb);
+            out.width = width;
+            out.height = height;
+            return;
+        }
         sample->take(buffer);
         convert(out, buffer.data() + (height - 1) * stride, -stride, width, height, 3);
     }

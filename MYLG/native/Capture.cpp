@@ -248,7 +248,10 @@ void capture(const Options& o,const std::shared_ptr<Control>& ctl) {
     Detector detector(toolsDir());
     if (ctl->stopped()) return;
     Sender udp(o);
-    Pacer pacer;
+    // A real camera wakes the consumer on delivery. Only files need a
+    // synthetic clock. Never arm a second timer for the same camera frame.
+    std::unique_ptr<Pacer> pacer;
+    if (replay && !o.fixedClock) pacer=std::make_unique<Pacer>();
     Video video(o.camera,o.hz,o.video);
     if (!replay) preview.report("Camera active. Face forward for calibration. Ctrl+C to stop.");
     preview.report("Target="+std::to_string(o.hz)+"Hz");
@@ -271,10 +274,10 @@ void capture(const Options& o,const std::shared_ptr<Control>& ctl) {
             }
             window.report(preview,t,frames,sent);
         }
-        if (!o.fixedClock) pacer.until(due,ctl->stop);
+        if (pacer) pacer->until(due,ctl->stop);
         if (ctl->stopped()) return;
         const double begin=seconds();
-        due=std::max(due+1./o.hz,begin+.5/o.hz);
+        if (pacer) due=std::max(due+1./o.hz,begin+.5/o.hz);
         if (!video.read(frame)) {
             if (!replay || !frames) throw std::runtime_error("no video input");
             break;

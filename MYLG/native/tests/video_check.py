@@ -36,6 +36,8 @@ def run(temp):
              '-Wall -Wextra -Wpedantic').split()
     libs = '-lole32 -loleaut32 -lstrmiids -luuid -lwindowscodecs -lcrypt32 -lmfplat -lmfreadwrite -lmfuuid'.split()
     subprocess.run([compiler, *flags, Path(__file__).with_name('VideoCheck.cpp'), *libs, '-o', exe], check=True)
+    subprocess.run([exe, '-', 'check', '-'], timeout=15, check=True)
+    print('PASS 48 rates, jitter, pause, DIB ownership, short sample, 2560 packed RGB rows and guards')
 
     def verify(source, mode, expected, lossless=True):
         output = temp / 'pixels.rgb'
