@@ -1,0 +1,60 @@
+Portable runtime and dependency checks
+PASS Build/Windows identical files: 141
+PASS .venv identical files: 3212
+PASS unchanged model, settings and Python fallback. Release matches built sender and launcher.
+PASS fallback signal from unrecognized dll
+PASS fallback signal from unrecognized model
+PASS native launch under a non-ASCII path without an interpreter
+
+Same pixels and timestamps, 1.4.5 Python vs 1.4.6 packaged C++
+15Hz --studio calibrated=False identical=120/120 blank=22 recovery=OK a513ba13e93f83e1aa2c14e2de905a442c02d3414031325ab1efb3e3b1519a45
+20Hz --studio calibrated=True identical=120/120 blank=22 recovery=OK a1c494873e790aa1b2d9d3c00046feaf7ddcd8d4f82603db5e2d29f491e48a01
+30Hz --studio calibrated=False identical=120/120 blank=22 recovery=OK 57ade3e900011fe7d2f74288da6e7a707bd32185582c6e395af430862075c0cd
+60Hz --studio calibrated=True identical=120/120 blank=22 recovery=OK b0046a5381b67464fffb8f6af9408da929d1f499d1eb29931e748e229f687600
+30Hz --studio --no-gaze calibrated=True identical=120/120 blank=22 recovery=OK 9a1e7e5cc85cbfb4fd05d9e5dffc619e774dd6b4caefa39f9a20a28fb7d97816
+30Hz  calibrated=False identical=120/120 blank=22 recovery=OK 428c3e683c76f952f0854744583776869651de2dd4002963f832417940f1e11c
+30Hz --legacy calibrated=False identical=120/120 blank=22 recovery=OK 601b29c16a9549b413d46d9b11788f80f5665dea2a54d44f421d47dbdfcf7798
+15Hz --studio calibrated=True identical=120/120 blank=22 recovery=OK 1836c58a79f939a265f3002dbe35e40b1fc359ee4fe167be16c51cb432f8908c
+60Hz --studio calibrated=False identical=120/120 blank=22 recovery=OK 6c527c4ed116e7a78f469d9afe9904ba2ceb9217fd221d68219fde33492dae66
+Native vs Python identical packets=1080/1080 blank=198 max absolute delta=0.0
+
+Mapping, device calibration and motion data
+PASS 15 Hz exact poses, expressions, gaze, protocol lengths, mouth levels, calibration and profiles
+PASS 20 Hz exact poses, expressions, gaze, protocol lengths, mouth levels, calibration and profiles
+PASS 30 Hz exact poses, expressions, gaze, protocol lengths, mouth levels, calibration and profiles
+PASS 60 Hz exact poses, expressions, gaze, protocol lengths, mouth levels, calibration and profiles
+PASS 10719 byte-identical UDP payloads, 876 blank frames, 2910 identical CAL messages
+
+DirectShow downstream filters, video replay and preview
+PASS DirectShow file source, Media Foundation, raw BGR24, RGB parity, resize, JPEG preview and short inputs
+
+C# receiver, 1.4.6 native and original Python
+PASS: UDP bounds, malformed packets, NaN and timeout
+PASS: 36-byte gaze bounds, blink, timeout, recovery and 28-byte fallback
+PASS: 88-byte studio face, signed lean, 80-byte rejection, infinity and legacy reset
+Frames=112, sent=90, elapsed=7.47s, rate=15.00Hz
+Received=90, roll=-14.7612609863281 .. 15.114164352417, end=4.567568E-06,9.525044E-07,-0.0001401941,7.256865E-07,4.621347E-07,1.150885E-07,2.445863E-08
+PASS: MediaPipe -> C++ UDP -> C# receiver -> neutral
+Frames=112, sent=90, elapsed=7.47s, rate=15.00Hz
+Received=90, roll=-15.009241104126 .. 14.8518810272217, end=3.921015E-06,3.540336E-06,-9.854203E-05,4.720966E-07,2.859578E-07,7.090149E-08,1.577815E-08
+PASS: MediaPipe -> Python UDP -> C# receiver -> neutral
+
+Tray and taskbar tests, stubs
+PASS Native in tray and --no-tray, selected Native
+PASS restore twice, preview, calibration, green screen, camera restart, graceful close and EOF HNMCPHNHN!
+PASS Python in tray and --no-tray, selected Python
+PASS restore twice, preview, calibration, green screen, camera restart, graceful close and EOF HNMCPHNHN!
+PASS Missing in tray and --no-tray, selected Backup
+PASS restore twice, preview, calibration, green screen, camera restart, graceful close and EOF HNMCPHNHN!
+PASS Backup in tray and --no-tray, selected Backup
+PASS restore twice, preview, calibration, green screen, camera restart, graceful close and EOF MCPHNHN!
+PASS Review in tray and --no-tray, selected Python
+PASS restore twice, preview, calibration, green screen, camera restart, graceful close and EOF HNMCPHNHN!
+
+Final unpacked runtime, isolated tray and taskbar tests
+PASS Native in tray and --no-tray, selected Native
+PASS packaged player + MediaPipe, two restores, live preview, UDP feedback, tracker restart and clean exit
+PASS Backup in tray and --no-tray, selected Backup
+PASS packaged player + MediaPipe, two restores, live preview, UDP feedback, tracker restart and clean exit
+PASS Python in tray and --no-tray, selected Python
+PASS packaged player + MediaPipe, two restores, live preview, UDP feedback, tracker restart and clean exit

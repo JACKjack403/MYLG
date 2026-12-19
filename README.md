@@ -1,10 +1,10 @@
 # MYLG VTuber Studio ｜ 一颗摄像头，让你的虚拟角色开播
 
-用普通摄像头驱动 3D 角色，再把画面送进 OBS。MYLG 1.4.5 面向 Windows 直播，随项目提供示例角色、Blender 源文件和 Unity 工程。
+用普通摄像头驱动 3D 角色，再把画面送进 OBS。MYLG 1.4.6 面向 Windows 直播，随项目提供示例角色、Blender 源文件和 Unity 工程。
 
 使用 [MYLG Launcher.exe](MYLG/MYLG%20Launcher.exe) 启动。最小化后，托盘管理角色和面捕，图形界面释放内存。单击托盘图标或再次启动程序即可恢复界面。若想保留传统任务栏窗口，完全退出后双击 [Start-NoTray.cmd](MYLG/Start-NoTray.cmd)。
 
-本版保留四档分辨率、双倍超采样、输出帧率、面捕模型和校准方式。[查看与 1.4.4 的实测对照及复测方法](MYLG/docs/background-145.md)
+面捕优先使用 C++，保留 1.4.5 的模型、表情映射和校准文件。启动器会在原生面捕不可用时尝试 Python。查看面捕状态栏或托盘提示可以确认当前路径。要手动选回 Python，请退出托盘后双击 [Start-Python.cmd](MYLG/Start-Python.cmd)。[查看本版实测与兼容性](MYLG/docs/native-146.md)
 
 ![MYLG 1.4.3 启动器与角色舞台](MYLG/docs/launcher.png)
 
@@ -14,13 +14,14 @@
 
 ## 从源码运行
 
-准备 Windows x64、Windows PowerShell、.NET Framework 4.x、Unity 6000.3.30f1（含 Windows 构建支持）和 Python 3.12。请先关闭打开此项目的 Unity 编辑器。在仓库根目录运行以下命令，将 Unity 路径换成本机安装位置。
+准备 Windows x64、PowerShell、.NET Framework 4.x、Unity 6000.3.30f1（含 Windows 构建支持）、Python 3.12 及 LLVM-MinGW x86_64 UCRT 工具链。请先关闭打开此项目的 Unity 编辑器。在仓库根目录运行以下命令，将 Unity 和编译器路径换成本机安装位置。使用已解压的 Windows 运行包时无需自行编译。
 
 ~~~powershell
 $app = ".\MYLG"
 py -3.12 -m venv "$app\.venv"
 & "$app\.venv\Scripts\python.exe" -m pip install -r MYLG/requirements.txt
 & "$app\Build-Windows.ps1" -Editor 'D:\Unity\6000.3.30f1\Editor\Unity.exe'
+& "$app\Tools\Build-Capture.ps1" -Compiler 'C:\llvm-mingw\bin\clang++.exe'
 & "$app\Build-Launcher.ps1"
 & "$app\MYLG Launcher.exe"
 ~~~

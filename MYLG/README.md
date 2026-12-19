@@ -1,8 +1,12 @@
-# MYLG 1.4.5 · 角色舞台
+# MYLG 1.4.6 · 角色舞台
+
+**原生面捕**　运行 [MYLG Launcher.exe](MYLG%20Launcher.exe)，打开「摄像头面捕」后启动角色。面捕状态栏和托盘提示会显示当前使用的 C++ 或 Python。使用原有摄像头时，已保存的七步校准仍然有效。原生程序缺失、无法初始化或运行异常退出时，启动器会尝试一次 Python 回退。
+
+如需手动使用 1.4.5 的 Python 面捕，请完全退出托盘和角色后双击 [Start-Python.cmd](Start-Python.cmd)。两条路径共用同一个模型、MediaPipe 动态库和设备校准文件，请保留整个 .venv 目录。[查看 1.4.6 的实测与开发复测步骤](docs/native-146.md)。
 
 **后台运行**　启动角色后，最小化启动器即可释放图形界面。单击系统托盘里的 MYLG 图标，或再次运行 [MYLG Launcher.exe](MYLG%20Launcher.exe)，可回到原会话。右键托盘图标可查看绿幕或退出。想保留任务栏窗口，请先完整退出，再用 [Start-NoTray.cmd](Start-NoTray.cmd) 启动。
 
-面捕自动检查模型和依赖，匹配时省略未使用的关键点转换。原模型、识别频率和校准方式保持不变。程序根据相机和骨骼位置跳过画面下方的部分服装三角形，保留所有原始模型数据。参见 [1.4.4 与 1.4.5 对照、回退和复测方法](docs/background-145.md)。
+Python 回退路径自动检查模型和依赖，匹配时省略未使用的关键点转换。原模型、识别频率和校准方式保持不变。程序根据相机和骨骼位置跳过画面下方的部分服装三角形，保留所有原始模型数据。参见 [1.4.4 与 1.4.5 对照、回退和复测方法](docs/background-145.md)。
 
 ## 1.4.4 运行优化记录
 
@@ -89,7 +93,7 @@
 
 新版让面捕进程按需加载绘图组件，取景编码独立于动作发送。启动器通过窗口与进程事件处理状态变化。Unity 保留原始双倍超采样和输出尺寸，将人物区域与两侧背景分开合成，复用同一帧的上身变换，并将部分诊断计算留给回归测试。
 
-排查显示兼容问题时，直接启动 Unity 可传 `--full-resolve` 使用全幅合成。若需排查 Python 依赖兼容性，可在启动面捕前仅为本次进程设置 `MYLG_CAPTURE_COMPAT=1`，恢复绘图依赖预加载和原 OpenBLAS 设置。两个选项均不改变模型。下文保留已有动作演示和历史测试，当前版本的性能请看上方 1.3 记录。
+排查显示兼容问题时，直接启动 Unity 可传 `--full-resolve` 使用全幅合成。若需排查 Python 依赖兼容性，可在启动面捕前仅为本次进程设置 `MYLG_CAPTURE_COMPAT=1`，选择 Python 并恢复绘图依赖预加载和原 OpenBLAS 设置。两个选项均不改变模型。下文保留已有动作演示和历史测试，当前版本的性能见 [1.4.6 实测](docs/native-146.md)。
 
 **[1.2 动作演示](diagnostics/v12/MYLG-1.2.mp4) · [三档性能及验证记录](diagnostics/v12/README.md) · [启动器](MYLG%20Launcher.exe)**
 
@@ -231,7 +235,7 @@ Move-Item -LiteralPath .\MYLG\diagnostics\Avatar-A.fbx -Destination .\MYLG\Asset
 5. 本机已在 `MYLG/.venv` 安装 Python 3.12 环境和依赖，[MediaPipe Face Landmarker 模型](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) 已就位于 `Tools/face_landmarker.task`。在 `MYLG` 目录运行下方命令会开启真实摄像头。
 
 ~~~powershell
-.\.venv\Scripts\python.exe Tools\capture.py --camera 0 --studio
+& '.\Tools\MYLG Capture.exe' --camera 0 --studio
 ~~~
 
 手动运行采集脚本时，裸设备序号不会自动关联启动器的校准文件，可用 `--profile "校准文件完整路径"` 指定已有配置。未指定时，首个检测到的姿态作为本次中位。按 Ctrl+C 释放摄像头。转动方向不对时，在 OBS Output 的 Eco Avatar 组件中将 Rotation Gain 对应轴改为 -1。眨眼左右颠倒时启用 Swap Blinks。修改后保存并重新构建。
