@@ -40,6 +40,7 @@ namespace OCLive
         readonly IntPtr minimizeHook, lifeHook, moveHook;
         readonly Action changed;
         IntPtr window;
+        bool scheduled;
         Point? origin;
         public bool Parked { get; private set; }
         public bool Ready { get { return window!=IntPtr.Zero; } }
@@ -98,6 +99,11 @@ namespace OCLive
                 GetClassName(handle,name,name.Capacity);
                 if (name.ToString()!="UnityWndClass") return false;
                 window=handle;
+                if (!scheduled)
+                {
+                    scheduled=true;
+                    GameScheduling.Apply(player,true);
+                }
             }
             return true;
         }

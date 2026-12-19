@@ -23,9 +23,11 @@ namespace OCLive
 
         static Process Launch(string root,string path,string args)
         {
-            return Process.Start(new ProcessStartInfo(path,args) {
+            var child=Process.Start(new ProcessStartInfo(path,args) {
                 WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,
                 RedirectStandardInput=true,RedirectStandardOutput=true });
+            GameScheduling.Apply(child,false);
+            return child;
         }
 
         public static Process Start(string root,string args,bool retry,out CaptureKind kind)

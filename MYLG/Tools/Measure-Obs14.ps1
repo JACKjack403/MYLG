@@ -44,6 +44,7 @@ if ($IsolatedDesktop) {
     return
 }
 if (Get-Process -Name MYLG,Bench13,r5apex*,obs64 -ErrorAction SilentlyContinue) {throw 'Close the previous avatar before testing'}
+if ($Native -and !('OCLive.GameScheduling' -as [type])) { Add-Type -Path "$live\Launcher\GameScheduling.cs" }
 if (Get-Process -Name obs64 -ErrorAction SilentlyContinue | Where-Object Path -eq "$bin\obs64.exe") {throw 'Private fixture is already running'}
 $port=[Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback,39540))
 $port.Dispose()
@@ -131,6 +132,10 @@ function Measure-Obs14Pair([string]$Mode,[string]$Variant,[int]$Round) {
             "-B -u ""$build\Tools\capture.py"" --video ""$pose"" --studio --hz $CaptureHz --watch-pid $($player.Id)"
         } else { "-B -u ""$helper"" drive $($player.Id)" }
         $sender=Start-Process -FilePath $worker -WorkingDirectory $build -ArgumentList $sendArgs -WindowStyle Hidden -PassThru -RedirectStandardOutput "$dir\input.log" -RedirectStandardError "$dir\input-error.log"
+        if ($Native -and $Variant -ne 'reference') {
+            [OCLive.GameScheduling]::Apply($sender,$false)
+            [OCLive.GameScheduling]::Apply($player,$true)
+        }
         Wait-Obs14 $sender { Select-String -LiteralPath "$dir\player.log" -Pattern "fps=\S+ udp=[1-9]\d* size=$size" } 12 "Incorrect dimensions or missing packets $dir"
         $groups=[ordered]@{Player=$player}
         if ($Native) {
