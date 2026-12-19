@@ -23,6 +23,7 @@ namespace OCLive
         PortraitLighting lighting;
         PortraitMotion motion;
         PortraitExpression expression;
+        IdleRedraw idleRedraw;
         PortraitReview review;
         bool expressionReview;
         bool stageReview;
@@ -47,6 +48,7 @@ namespace OCLive
         {
             var args = Environment.GetCommandLineArgs();
             var mode = PerformanceMode.FromArgs(args);
+            bool original=Array.IndexOf(args,"--original-render")>=0;
             profileTest = !Application.isEditor && Array.IndexOf(args, "--profile-test") >= 0;
             benchmark = profileTest || (!Application.isEditor && Array.IndexOf(args, "--test") >= 0);
             snapshot = !Application.isEditor && Array.IndexOf(Environment.GetCommandLineArgs(), "--snapshot") >= 0;
@@ -86,7 +88,7 @@ namespace OCLive
             if (stageReview) output.backgroundColor=Color.clear;
             output.allowHDR = output.allowMSAA = false;
             if (!Application.isEditor && Array.IndexOf(Environment.GetCommandLineArgs(),"--native-540") < 0)
-                PortraitOutput.Attach(output, mode);
+                PortraitOutput.Attach(output, mode, !original && !stageReview);
             if (!avatar) return;
             if (mode==PerformanceMode.Extreme) framing=new ExtremeFraming(output,avatar);
             if (framing!=null && Array.IndexOf(args,"--framing-review")>=0)
@@ -104,6 +106,14 @@ namespace OCLive
             foreach (var r in avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 if (!r.sharedMesh) continue;
+                if (!Application.isEditor && !original)
+                {
+                    // The unlit portrait shaders have no motion or probe passes.
+                    r.skinnedMotionVectors=false;
+                    r.motionVectorGenerationMode=MotionVectorGenerationMode.ForceNoMotion;
+                    r.lightProbeUsage=UnityEngine.Rendering.LightProbeUsage.Off;
+                    r.reflectionProbeUsage=UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                }
                 if (r.name.Contains("肩颈与锁骨")) neck = r;
                 if (r.name.StartsWith("01 • 面部")) face = r;
                 if (r.name.StartsWith("03 • 耳与")) jaw = r;
@@ -137,6 +147,9 @@ namespace OCLive
                 return;
             }
             if (lightingReview) return;
+            if (!Application.isEditor && !original && !snapshot && output.targetTexture &&
+                Array.IndexOf(args,"--always-render")<0 && Array.IndexOf(args,"--draw-test")<0)
+                idleRedraw=new IdleRedraw(output, mode.Height);
 
             if (benchmark)
             {
@@ -259,8 +272,10 @@ namespace OCLive
             float[] features=receiver==null ? offline : receiver.Studio;
             displacement=lean ? new Vector2(features[11],features[12]) : Vector2.zero;
             var pose=Vector3.Scale(rotationGain,new Vector3(smooth[0],smooth[1],smooth[2]));
-            RotateHead(expression.Solve(pose,eyes,smooth[3],smooth[4],age,dt));
+            var angles=expression.Solve(pose,eyes,smooth[3],smooth[4],age,dt);
+            RotateHead(angles);
             faceRig.Apply(smooth[5],smooth[6],expression,swapBlinks,features,dt);
+            idleRedraw?.Update(age,angles,expression,motion);
         }
 
         static Vector3 MotionReviewPose(int frame)

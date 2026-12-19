@@ -235,6 +235,12 @@ namespace OCLive
         string PlayerArgs()
         {
             string args="--mode "+Mode.Id+" --output-fps "+outputs[index]+" -screen-fullscreen 0 -screen-width "+Mode.WindowWidth(UseNarrow)+" -screen-height "+Mode.Height+" --capture-feedback"+(UseNarrow ? " --narrow" : "");
+            // This small portrait scene fits on a single graphics thread. Keep
+            // Unity's automatic device selection available for driver issues.
+            if (Environment.GetEnvironmentVariable("MYLG_ORIGINAL_RENDER")=="1")
+                args+=" --original-render";
+            else
+                args+=" -force-d3d11 -force-gfx-st -job-worker-count 1";
             for (int i=0;i<motionOn.Length;i++) if (!motionOn[i]) args+=" --no-"+motionFlags[i];
             return args;
         }

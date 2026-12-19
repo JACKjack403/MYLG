@@ -4,6 +4,53 @@ using UnityEngine.Rendering;
 
 namespace OCLive
 {
+    // Only the offscreen portrait camera may skip work. The display camera
+    // still presents every frame, and tracking and springs run at full rate.
+    internal sealed class IdleRedraw
+    {
+        readonly Camera camera;
+        readonly int height;
+        float drawnAt=float.NegativeInfinity, breath;
+        Vector3 angles;
+        Vector2 gaze;
+
+        public IdleRedraw(Camera camera,int height)
+        {
+            this.camera=camera;
+            this.height=height;
+        }
+
+        public void Update(float faceAge,Vector3 pose,PortraitExpression expression,PortraitMotion motion)
+        {
+            // A real packet immediately restores drawing, including during
+            // the release and return-to-idle transitions.
+            if (faceAge<3 || expression.IdleBlinkActive)
+            {
+                drawnAt=float.NegativeInfinity;
+                if (!camera.enabled) camera.enabled=true;
+                return;
+            }
+            // Compare with the last drawn pose, never with the last tick.
+            // Estimate subpixel motion using the rig's head radius and eye travel.
+            float tolerance=.35f*(2*camera.orthographicSize/height);
+            float now=Time.unscaledTime;
+            bool redraw=now-drawnAt>=.125f || !camera.targetTexture.IsCreated() ||
+                Mathf.Abs(expression.Breath-breath)>tolerance ||
+                (pose-angles).magnitude*(.18f*Mathf.Deg2Rad)>tolerance ||
+                (expression.Eyes-gaze).magnitude*.006f>tolerance ||
+                motion.HairMoved(tolerance);
+            if (redraw)
+            {
+                drawnAt=now;
+                angles=pose;
+                breath=expression.Breath;
+                gaze=expression.Eyes;
+                motion.RememberHair();
+            }
+            if (camera.enabled!=redraw) camera.enabled=redraw;
+        }
+    }
+
     // One production camera feeds both the window and deterministic reviews.
     [RequireComponent(typeof(Camera))]
     public sealed class PortraitOutput : MonoBehaviour
@@ -15,12 +62,21 @@ namespace OCLive
         CommandBuffer present, review;
         Material material;
         int windowWidth, windowHeight;
+        float nearClip, farClip;
 
-        public static void Attach(Camera source, PerformanceMode mode)
+        public static void Attach(Camera source, PerformanceMode mode, bool compact)
         {
             int height=mode.Height;
             int width=mode==PerformanceMode.Extreme ? mode.Width*2 : 4*Mathf.CeilToInt(height*.44f);
-            var target=new RenderTexture(width,height*2,24,RenderTextureFormat.ARGB32)
+            // The built-in portrait is centred at z=0, viewed from z=-2.
+            // With a 74 cm depth range D16 resolves about 11 microns. Keep
+            // the full range for custom cameras and the offline stage export.
+            bool shallow=compact && source.orthographic &&
+                Mathf.Approximately(source.transform.position.z,-2f) &&
+                source.transform.forward.z>.999f &&
+                Mathf.Approximately(source.nearClipPlane,.001f) &&
+                Mathf.Approximately(source.farClipPlane,5f);
+            var target=new RenderTexture(width,height*2,shallow ? 16 : 24,RenderTextureFormat.ARGB32)
             {
                 name="Portrait detail",filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp
             };
@@ -32,6 +88,13 @@ namespace OCLive
             display.allowHDR=display.allowMSAA=false;
             var resolve=display.gameObject.AddComponent<PortraitOutput>();
             resolve.source=source;
+            resolve.nearClip=source.nearClipPlane;
+            resolve.farClip=source.farClipPlane;
+            if (shallow)
+            {
+                source.nearClipPlane=1.63f;
+                source.farClipPlane=2.37f;
+            }
             resolve.display=display;
             resolve.portrait=target;
             source.targetTexture=target;
@@ -49,7 +112,7 @@ namespace OCLive
             }
             resolve.present=new CommandBuffer { name="MYLG portrait resolve" };
             display.AddCommandBuffer(CameraEvent.AfterEverything,resolve.present);
-            Debug.Log($"MYLG 1.4.3 portrait={width}x{target.height} resolve={(resolve.material ? "center" : "full")}");
+            Debug.Log($"MYLG 1.4.3 portrait={width}x{target.height} resolve={(resolve.material ? "center" : "full")} depth={target.depth}");
             if (Array.IndexOf(Environment.GetCommandLineArgs(),"--verify-window")>=0)
                 resolve.StartCoroutine(resolve.VerifyWindow());
         }
@@ -172,7 +235,13 @@ namespace OCLive
             present?.Release();
             review?.Release();
             if (material) Destroy(material);
-            if (source) { source.targetTexture=null; source.ResetAspect(); }
+            if (source)
+            {
+                source.targetTexture=null;
+                source.ResetAspect();
+                source.nearClipPlane=nearClip;
+                source.farClipPlane=farClip;
+            }
             if (portrait) { portrait.Release(); Destroy(portrait); }
         }
     }

@@ -1,6 +1,7 @@
 """Optional camera sender. Started explicitly, never launched by Unity."""
 import argparse
 import math
+import os
 from pathlib import Path
 import queue
 import select
@@ -61,7 +62,6 @@ def watch_processes(pids, preview, commands, control_pipe=False):
     """Release the webcam even if the launcher or Unity closes unexpectedly."""
     import ctypes
     from ctypes import wintypes
-    import os
     kernel = ctypes.WinDLL('kernel32', use_last_error=True)
     kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     kernel.OpenProcess.restype = wintypes.HANDLE
@@ -150,8 +150,13 @@ def run():
         raise SystemExit('Missing Tools/face_landmarker.task')
     cv2.setNumThreads(1)
     vision = mp.tasks.vision
+    # On Windows some MediaPipe builds cannot open a non-ASCII model path.
+    # Keep the file-backed path for installations that can use it directly.
+    base = (mp.tasks.BaseOptions(model_asset_buffer=model.read_bytes())
+            if sys.platform == 'win32' and not str(model).isascii()
+            else mp.tasks.BaseOptions(model_asset_path=str(model)))
     options = vision.FaceLandmarkerOptions(
-        base_options=mp.tasks.BaseOptions(model_asset_path=str(model)),
+        base_options=base,
         running_mode=vision.RunningMode.VIDEO, num_faces=1,
         output_face_blendshapes=True, output_facial_transformation_matrixes=True)
     with vision.FaceLandmarker.create_from_options(options) as tracker, \
@@ -184,6 +189,10 @@ def run():
             inference_ms = []
             cpu_start = time.process_time()
             last_timestamp = -1
+            cache_empty = os.environ.get('MYLG_CAPTURE_COMPAT') != '1'
+            empty_frame = None
+            retry_at = 0.
+            tracking = False
             report_at = start + 3
             next_status = start
             samples = []
@@ -223,12 +232,26 @@ def run():
                     print(f'Input {frame.shape} brightness={frame.mean():.1f} contrast={frame.std():.1f}',flush=True)
                 if frame.shape[1] > 640:
                     frame = cv2.resize(frame, (640, round(640 * frame.shape[0] / frame.shape[1])))
-                image = mp.Image(image_format=mp.ImageFormat.SRGB,
-                                 data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-                last_timestamp = max(last_timestamp + 1, int(1000 * (time.perf_counter() - start)))
-                before = time.perf_counter()
-                result = detect(image, last_timestamp)
-                face_found = bool(result.face_blendshapes and result.facial_transformation_matrixes)
+                # Keep reading and previewing every frame. Only reuse an empty
+                # result for a byte-identical input, and never during calibration.
+                if (empty_frame is not None and cal.guide is None and time.perf_counter() < retry_at
+                        and frame.shape == empty_frame.shape and cv2.norm(frame, empty_frame, cv2.NORM_INF) == 0):
+                    before = None
+                    face_found = False
+                else:
+                    empty_frame = None
+                    image = mp.Image(image_format=mp.ImageFormat.SRGB,
+                                     data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+                    last_timestamp = max(last_timestamp + 1, int(1000 * (time.perf_counter() - start)))
+                    before = time.perf_counter()
+                    result = detect(image, last_timestamp)
+                    del image
+                    face_found = bool(result.face_blendshapes and result.facial_transformation_matrixes)
+                    # Let MediaPipe search the full frame after losing its tracked face.
+                    if cache_empty and not tracking and not face_found:
+                        empty_frame = frame
+                        retry_at = before + .25
+                    tracking = face_found
                 now = time.perf_counter()
                 if stop.is_set():
                     break
@@ -259,7 +282,7 @@ def run():
                     gaze = Gaze(args.hz)
                     if active:
                         gaze.center = active['gaze']
-                if args.video:
+                if args.video and before is not None:
                     inference_ms.append(1000 * (time.perf_counter() - before))
                 if stop.is_set():
                     break
@@ -279,6 +302,7 @@ def run():
                 # Keep framing visible when no face is detected. Only preview
                 # images can be superseded in the worker, never UDP frames.
                 preview.submit(now, frame)
+                del frame
                 if args.watch_pid and now >= next_status:
                     rate = frames / max(.001, now - start + 1 / args.hz)
                     preview.report(f'INPUT {rate:.0f} {int(face_found)}')

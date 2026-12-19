@@ -1,7 +1,8 @@
 ﻿# From the workspace run Tools/Stage-Bench14.ps1 first. Uses only the archived
-# 1.3 and candidate test copies, pre-recorded sample and an isolated desktop.
+# reference and candidate test copies, pre-recorded sample and an isolated desktop.
+# Use -Cases original,14 with a 1.4.3 reference staged by -Reference.
 param([int]$Rounds=4, [int]$Samples=12, [string[]]$Modes=@('quality','balanced','eco'),[switch]$MatchCapture,[switch]$LowRate,
-    [ValidateSet('13','14','stock','narrow','jobs','full','compact','d11','d11compact','native')][string[]]$Cases=@('13','14'),[string]$Name='comparison',[int]$Warmup=6,[switch]$HighRate)
+    [ValidateSet('13','original','14','stock','narrow','jobs','full','compact','d11','d11compact','native')][string[]]$Cases=@('13','14'),[string]$Name='comparison',[int]$Warmup=6,[switch]$HighRate)
 $ErrorActionPreference='Stop'
 if($Name -notmatch '^[a-zA-Z0-9_-]+$' -or $Samples -lt 3 -or $Warmup -lt 1 -or $Rounds -lt 1) {throw 'Invalid run options'}
 $live=Split-Path $PSScriptRoot
@@ -26,7 +27,7 @@ function Get-ProcSample($items) {
 function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
     $version=if ($ver -eq '13'){'13'}else{'14'}
     $extra=@{d11='-force-d3d11';d11compact='-force-d3d11';stock='--stock-render';narrow='--narrow';jobs='-job-worker-count 3';full='--full-resolve';native='--stock-render --full-resolve'}[$ver]
-    $where=Join-Path $base "load$version"
+    $where=if($ver -eq 'original'){Join-Path $base 'load13'}else{Join-Path $base "load$version"}
     $exe=Join-Path $where 'Bench13.exe'
     $log="$dst\$Name-$round-$mode-$ver.log"
     if(Test-Path $log){throw "Log already exists: $log"}
@@ -114,7 +115,8 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
     }
     if (!$fps.Count -or $count -lt $Samples*$hz*.75) {throw "Check frame rate and packets $log"}
     $logdata=Get-Content -LiteralPath $log -Raw
-    if ($logdata -notmatch "MYLG 1\.$($version[1])(\.1)? portrait=") {throw "Wrong build $log"}
+    if ($logdata -notmatch "MYLG 1\.$($version[1])(\.[1-3])? portrait=") {throw "Wrong build $log"}
+    if ($ver -eq 'original' -and !$logdata.Contains("MYLG 1.4.3 portrait=")) {throw "Expected a 1.4.3 reference: $log"}
     if (!$logdata.Contains("OC mode=$mode size=")) {throw "Wrong camera mode $log"}
     if ($version -eq '14' -and !$logdata.Contains("stock=$($ver -in @('stock','native'))")) {throw "Renderer override failed $log"}
     if ($ver -like "d11*" -and !$logdata.Contains("Direct3D 11.0")) {throw "D3D11 selection failed"}

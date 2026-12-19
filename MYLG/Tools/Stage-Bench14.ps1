@@ -37,7 +37,11 @@ foreach($version in '13','14'){
         $resources=@('/resource:Launcher\Window.xaml,ui','/resource:MYLG-Modes.json,obs')
         if (Test-Path 'Launcher\Stage\Aurora.png'){
             $resources+="/resource:Launcher\Stage\Aurora.png,aurora"
-            foreach($i in 0..14){ $resources+="/resource:Launcher\Stage\Stage-$i.png,frame$i" }
+            if(Test-Path 'Launcher\Pack-Stage.ps1'){
+                $resources+= & .\Launcher\Pack-Stage.ps1
+            } else {
+                foreach($i in 0..14){ $resources+="/resource:Launcher\Stage\Stage-$i.png,frame$i" }
+            }
         } else {
             foreach($i in 0..5){ $resources+="/resource:Launcher\Poses\Portrait-$i.png,pose$i" }
             if (Test-Path 'Launcher\Poses\Extreme-0.png'){

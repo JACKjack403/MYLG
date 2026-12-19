@@ -24,7 +24,7 @@ def summarize(name):
         path = folder / f"{name}-{i}-{tag[1]}-{case}.log"
         contents = path.read_text(encoding='utf-8-sig')
         version = case if case in ('12','13') else '14'
-        if not re.search(r'MYLG 1\.'+version[1]+r'(?:\.1)? portrait=',contents) or 'Exception' in contents:
+        if not re.search(r'MYLG 1\.'+version[1]+r'(?:\.[1-3])? portrait=',contents) or 'Exception' in contents:
             raise ValueError(path)
         stamps = [(float(t),int(n)) for t,n in re.findall(r"t=([0-9.]+) fps=[0-9.]+ udp=([0-9]+)",contents) if float(t)>=6]
         if len(stamps)<3 or int(row['GPUSamples'])<6:

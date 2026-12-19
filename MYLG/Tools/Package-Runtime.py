@@ -1,0 +1,190 @@
+r"""Build a relocatable Windows x64 MYLG runtime from the two Windows builds.
+
+Run with a 64-bit CPython 3.12 installation or its venv, for example
+    .venv\Scripts\python.exe Tools\Package-Runtime.py Build\MYLG-Windows.7z
+The destination and its .sha256 sidecar must be new files.
+"""
+import argparse
+import hashlib
+import importlib.metadata
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+
+
+APP = Path(__file__).resolve().parents[1]
+PLAYER = APP / "Build/Windows"
+UNITY_7Z = Path(r"D:\Unity\6000.3.30f1\Editor\Data\Tools\7z.exe")
+PYTHON = Path(".venv/Scripts")
+
+
+def copy(source, dest):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, dest)
+
+
+def copy_player(root):
+    target = root / "Build/Windows"
+    for name in ("MYLG.exe", "UnityPlayer.dll", "UnityCrashHandler64.exe"):
+        copy(PLAYER / name, target / name)
+    # Copy player data only. Reviews and performance tests write to the same folder.
+    data = Path("MYLG_Data")
+    for folder in (Path("MonoBleedingEdge"), Path("D3D12"), data / "Managed",
+                   data / "Resources", data / "Plugins", data / "UnitySubsystems"):
+        if (PLAYER / folder).is_dir():
+            shutil.copytree(PLAYER / folder, target / folder)
+    for file in (PLAYER / data).iterdir():
+        if file.is_file() and (file.name in {"app.info", "boot.config", "globalgamemanagers",
+                "RuntimeInitializeOnLoads.json", "ScriptingAssemblies.json", "level0"}
+                or file.suffix in {".assets", ".resS", ".resource"}):
+            copy(file, target / data / file.name)
+    for name in ("MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll", "MYLG_Data/boot.config",
+                 "MYLG_Data/Managed/Assembly-CSharp.dll", "MYLG_Data/Resources/unity_builtin_extra",
+                 "MYLG_Data/level0", "MYLG_Data/sharedassets0.assets"):
+        if not (target / name).is_file():
+            raise FileNotFoundError(PLAYER / name)
+
+
+def normalized(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def copy_dependencies(venv, target):
+    # Use the pinned wheels' manifests so unrelated packages and local .pth
+    # startup hooks in the developer's environment cannot enter the release.
+    site = (venv / "Lib/site-packages").resolve()
+    installed = {normalized(d.name): d for d in importlib.metadata.distributions(path=[str(site)])}
+    for line in (APP / "requirements.txt").read_text(encoding="utf-8-sig").splitlines():
+        line = line.partition("#")[0].strip()
+        if not line:
+            continue
+        name, version = line.split("==")
+        dist = installed.get(normalized(name))
+        if not dist or dist.version != version or not dist.files:
+            raise RuntimeError(f"Install {line} in {venv} before packaging")
+        for entry in dist.files:
+            relative = Path(entry)
+            if relative.anchor or ".." in relative.parts:  # pip's command-line wrappers
+                continue
+            if ("__pycache__" in relative.parts or relative.suffix in {".pyc", ".pyo"}
+                    or relative.name == "direct_url.json"):
+                continue
+            if {"tests", "test"} & set(relative.parts) and not re.search(
+                    "license|copying|notice", relative.name, re.I):
+                continue
+            source = site / relative
+            if not source.resolve().is_relative_to(site):
+                raise ValueError(f"Unexpected dependency location: {source}")
+            copy(source, target / relative)
+
+
+def copy_python(root, venv):
+    # Use the actual interpreter in the launcher's expected location. A venv
+    # redirector and pyvenv.cfg would still require the build machine's Python.
+    base = Path(sys.base_prefix)
+    target = root / PYTHON
+    for name in ("python.exe", "python3.dll", "python312.dll", "LICENSE.txt",
+                 "vcruntime140.dll", "vcruntime140_1.dll"):
+        copy(base / name, target / name)
+    shutil.copytree(base / "DLLs", target / "DLLs", ignore=shutil.ignore_patterns(
+        "_test*", "*_test.pyd", "_tkinter.pyd", "tk*.dll", "tcl*.dll", "*.pdb"))
+    shutil.copytree(base / "Lib", target / "Lib", ignore=shutil.ignore_patterns(
+        "__pycache__", "*.pyc", "site-packages", "ensurepip", "idlelib", "test",
+        "tkinter", "turtledemo", "venv"))
+    copy_dependencies(venv, target / "Lib/site-packages")
+    # Isolate imports from PYTHONHOME, PYTHONPATH, user site and the registry.
+    (target / "python312._pth").write_text(
+        ".\nDLLs\nLib\nLib/site-packages\n../../Tools\n", encoding="ascii")
+
+
+def verify_capture(root):
+    # Feed the actual sender a single black frame, never a camera or personal
+    # calibration. Keep the clip and any generated caches outside the archive.
+    env = {**os.environ, "MPLCONFIGDIR": str(root.parent / "mpl"), "MPLBACKEND": "Agg"}
+    python = root / PYTHON / "python.exe"
+    subprocess.run([python, "-B", "-c", """
+from pathlib import Path
+import sys
+assert sys.flags.isolated and all(Path(p).resolve().is_relative_to(Path.cwd()) for p in sys.path)
+import mediapipe, cv2, numpy as np
+frame = np.zeros((120, 160, 3), dtype=np.uint8)
+assert cv2.imencode('.jpg', frame)[0]
+out = cv2.VideoWriter('../check.avi', cv2.VideoWriter_fourcc(*'MJPG'), 30, (160, 120))
+assert out.isOpened()
+out.write(frame)
+out.release()
+print('Runtime versions', sys.version.split()[0], mediapipe.__version__, cv2.__version__)
+"""], cwd=root, env=env, check=True, timeout=90)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
+        receiver.bind(("127.0.0.1", 0))
+        subprocess.run([python, "-B", "Tools/capture.py", "--video", "../check.avi",
+                        "--studio", "--port", str(receiver.getsockname()[1])],
+                       cwd=root, env=env, check=True, timeout=90)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--venv", type=Path, default=APP / ".venv")
+    parser.add_argument("--launcher", type=Path, default=APP / "MYLG Launcher.exe")
+    parser.add_argument("--seven-zip", type=Path, default=shutil.which("7z") or UNITY_7Z)
+    args = parser.parse_args()
+    if sys.platform != "win32" or sys.version_info[:2] != (3, 12) or sys.maxsize <= 2**32:
+        parser.error("Run this script with Windows x64 CPython 3.12")
+    archive = args.archive.resolve()
+    checksum = archive.with_suffix(".7z.sha256")
+    if archive.suffix.lower() != ".7z" or archive.exists() or checksum.exists():
+        parser.error("Choose a new .7z archive name")
+    if not args.seven_zip.is_file():
+        parser.error("Specify the 7-Zip executable using --seven-zip")
+    if archive.is_relative_to(PLAYER.resolve()):
+        parser.error("Choose a destination outside Build/Windows")
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=archive.parent, prefix="mylg-") as temp:
+        root = Path(temp) / "MYLG"
+        copy(args.launcher, root / "MYLG Launcher.exe")
+        for name in ("MYLG-Modes.json", "Start-Capture.cmd", "Start-Compact.cmd",
+                     "Start-Native540.cmd", "Start-Original.cmd", "requirements.txt", "Tools/capture.py",
+                     "Tools/capture_runtime.py", "Tools/capture_compact.py", "Tools/capture_preview.py",
+                     "Tools/calibration.py", "Tools/studio.py", "Tools/face_landmarker.task"):
+            copy(APP / name, root / name)
+        copy_player(root)
+        copy_python(root, args.venv)
+        (root / "README.txt").write_text("""MYLG VTuber Studio · Windows x64
+
+完整解压后运行 MYLG Launcher.exe。请保留 .venv、Build 和 Tools 的相对位置。
+运行需要 .NET Framework 4.x。包内已包含 Python 和面捕依赖。
+先关闭旧版角色和启动器。关掉「摄像头面捕」可仅启动角色。
+开启面捕后可在「表情校准」中校准。四档输出均可在启动器中选择。
+通过「OBS 输出」导入对应场景集合。切换到极限模式时也请切换 OBS 场景。
+如需恢复原版 Unity 图形接口选择、全精度和逐帧绘制，请先退出启动器和角色。
+双击 Start-Original.cmd 即可。重新打开 MYLG Launcher.exe 会再次启用优化。
+
+本项目为非官方作品。示例角色由《原神》芙宁娜模型修改而来，原角色设计归米哈游所有。
+项目由 JACKjack403 整理。面捕使用 Google MediaPipe Face Landmarker 和 OpenCV。
+Python 许可位于 .venv/Scripts/LICENSE.txt。依赖版本见 requirements.txt，
+各组件的许可和声明随附在 .venv/Scripts/Lib/site-packages 目录内。
+""", encoding="utf-8-sig")
+        verify_capture(root)
+        files = [p for p in root.rglob("*") if p.is_file()]
+        print("Runtime files", len(files), "bytes", sum(p.stat().st_size for p in files), flush=True)
+        packed = Path(temp) / "runtime.7z"
+        seven = args.seven_zip.resolve()
+        subprocess.run([seven, "a", "-t7z", "-m0=LZMA2", "-mx=7", "-ms=on",
+                        "-mmt=2", "-bsp0", packed, root.name], cwd=temp, check=True)
+        subprocess.run([seven, "t", "-mmt=2", "-bsp0", packed], cwd=temp, check=True)
+        with packed.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        packed.rename(archive)
+        with checksum.open("x", encoding="utf-8") as stream:
+            stream.write(f"{digest}  {archive.name}\n")
+        print("Verified", archive, archive.stat().st_size, "bytes", digest)
+
+
+if __name__ == "__main__":
+    main()

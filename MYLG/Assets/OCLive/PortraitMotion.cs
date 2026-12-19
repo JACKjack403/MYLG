@@ -123,6 +123,8 @@ namespace OCLive
             public readonly Strand strand;
             public Vector3 Deflection { get; private set; }
             public float Motion { get; private set; }
+            public Vector3 Tip => bone.TransformPoint(localPoint);
+            public Vector3 LastDrawnTip;
 
             public Lock(Transform bone, Part part, Vector3 point, Transform head,
                         float frequency, float damping, float inertia, float pull, float limit)
@@ -305,6 +307,20 @@ namespace OCLive
             }
             Debug.Log($"OC motion: joints={hair.Count} stud={stud.position:F5} pivot={drop.position:F5} curl={Find("A_CurlP").position:F5}");
             Apply(0);
+        }
+
+        // Only sampled in idle mode. Test the actual spring endpoints so the
+        // hair can trigger a redraw independently of the head and breathing.
+        public bool HairMoved(float tolerance)
+        {
+            foreach (var joint in hair)
+                if ((joint.Tip-joint.LastDrawnTip).sqrMagnitude > tolerance*tolerance) return true;
+            return false;
+        }
+
+        public void RememberHair()
+        {
+            foreach (var joint in hair) joint.LastDrawnTip=joint.Tip;
         }
 
         public void Apply(float dt)

@@ -18,6 +18,7 @@ namespace OCLive
         public Vector2 Eyes { get; private set; }
         public float LeftBlink { get; private set; }
         public float RightBlink { get; private set; }
+        public bool IdleBlinkActive { get; private set; }
         public float Both { get; private set; }
 
         public PortraitExpression(Transform head, bool breathing, bool idle, bool gaze, bool review)
@@ -81,6 +82,7 @@ namespace OCLive
             }
             float t=time-blinkStart;
             float blink=Mathf.SmoothStep(0,1,t/.065f)*Mathf.SmoothStep(1,0,(t-.095f)/.125f);
+            IdleBlinkActive=blink>0;
             float w=Mathf.SmoothStep(0,1,Blend);
             Eyes=gaze ? Vector2.Lerp(trackedEyes,look,w) : Vector2.zero;
             // A downward glance lowers the upper lids slightly. Never add

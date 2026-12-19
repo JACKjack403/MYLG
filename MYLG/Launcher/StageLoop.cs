@@ -1,6 +1,6 @@
 using System;
 using System.Reflection;
-using System.Windows;
+using System.Runtime;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -12,7 +12,7 @@ namespace OCLive
     sealed class StageLoop
     {
         readonly Image portrait;
-        readonly BitmapImage[] cache=new BitmapImage[15];
+        StageFrames frames;
         readonly DispatcherTimer clock=new DispatcherTimer(DispatcherPriority.Background);
         readonly DispatcherTimer release=new DispatcherTimer(DispatcherPriority.ApplicationIdle) {
             Interval=TimeSpan.FromSeconds(1.5)
@@ -25,18 +25,16 @@ namespace OCLive
             {9,310},{8,220},{7,190},{6,180},{5,180},{4,190},{3,220},{2,280},{1,330}
         };
         int position;
-        bool dropped;
         public bool Playing {get{return clock.IsEnabled;}}
         public int Ticks {get;private set;}
 
-        public static BitmapImage Load(string key,int height=0)
+        public static BitmapImage Load(string key)
         {
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(key)){
                 if(stream==null)throw new InvalidOperationException("缺少启动器资源 "+key);
                 var image=new BitmapImage();
                 image.BeginInit();
                 image.CacheOption=BitmapCacheOption.OnLoad;
-                if(height>0) image.DecodePixelHeight=height;
                 image.StreamSource=stream;
                 image.EndInit();
                 image.Freeze();
@@ -46,19 +44,18 @@ namespace OCLive
         public StageLoop(Image target)
         {
             portrait=target;
-            Show(5);
-            // A short focus change should not force a fresh decode. When idle, release WIC
-            // buffers once: a sleeping launcher may otherwise go hours without a collection.
+            Show(StageFrames.Still);
+            // A short focus change should not force a fresh decode. Drop patches
+            // after a longer pause and the displayed bitmap too when minimized.
             release.Tick+=delegate {
                 release.Stop();
-                if(Playing)return;
-                for(int i=0;i<cache.Length;i++){
-                    if(cache[i]!=null && cache[i]!=portrait.Source){
-                        cache[i]=null;
-                        dropped=true;
-                    }
-                }
-                if(dropped){dropped=false;GC.Collect();}
+                if(Playing || (frames==null && portrait.Source!=null))return;
+                if(portrait.Source!=null)portrait.Source.Freeze();
+                frames=null;
+                // The delta arrays live on the large object heap. Return those
+                // pages during the existing idle collection, never during play.
+                GCSettings.LargeObjectHeapCompactionMode=GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect();
             };
             clock.Tick+=delegate {
                 ++Ticks;
@@ -69,24 +66,24 @@ namespace OCLive
         }
         public void Show(int n)
         {
-            if(cache[n]==null) cache[n]=Load("frame"+n,800);
-            portrait.Source=cache[n];
+            if(frames==null)frames=new StageFrames();
+            var image=frames.Show(n);
+            if(portrait.Source!=image)portrait.Source=image;
         }
         public void SetActive(bool active,bool minimized)
         {
             if(minimized || !active){
                 clock.Stop();
                 if(minimized)portrait.Source=null;
-                else Show(5);
+                else if(frames!=null || portrait.Source==null)Show(StageFrames.Still);
                 if(!release.IsEnabled)release.Start();
                 return;
             }
             release.Stop();
             if(Playing) return;
-            // Warm the short blink before playback. The remaining frames load on first use.
-            for(int n=11;n<15;n++) if(cache[n]==null)cache[n]=Load("frame"+n,800);
             position=12;
             Show(sequence[position,0]);
+            frames.WarmBlink();
             clock.Interval=TimeSpan.FromMilliseconds(sequence[position,1]);
             clock.Start();
         }

@@ -23,6 +23,16 @@ $null=New-Item -ItemType Directory -Path $root
 function New-ReviewLauncher {
     [Activator]::CreateInstance($program,$flags,$null,@($true),$null)
 }
+function Get-FrameHash([Windows.Media.Imaging.BitmapSource]$Image) {
+    $format=[Windows.Media.PixelFormats]::Pbgra32
+    if($Image.Format -ne $format){
+        $Image=[Windows.Media.Imaging.FormatConvertedBitmap]::new($Image,$format,$null,0)
+    }
+    $bytes=[byte[]]::new($Image.PixelWidth*$Image.PixelHeight*4)
+    $Image.CopyPixels($bytes,$Image.PixelWidth*4,0)
+    $stream=[IO.MemoryStream]::new($bytes)
+    try { (Get-FileHash -InputStream $stream).Hash } finally { $stream.Dispose() }
+}
 function Test-SceneGeometry([string]$Dir,[int]$Width,[int]$Height) {
     $null=[IO.Directory]::CreateDirectory("$Dir/basic/profiles/Video")
     [IO.File]::WriteAllText("$Dir/user.ini","ProfileDir=Video")
@@ -91,15 +101,29 @@ try {
         $control.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
     }
     $select.Invoke($ui,@([int]3))
+    $loop=$program.GetField('loop',$flags).GetValue($ui)
+    $expected=@{}
     foreach ($n in 0..14) {
         $fileImage=Join-Path $live "Launcher/Stage/Stage-$n.png"
-        $stream=$asm.GetManifestResourceStream("frame$n")
-        if (!$stream) {throw "Missing frame $n"}
+        # The original launcher decodes each PNG at this height. Compare pixels
+        # after WPF conversion so the same test covers legacy and packed builds.
+        $stream=[IO.File]::OpenRead($fileImage)
         try {
-            if ((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath $fileImage).Hash) {
-                throw "Embedded frame $n changed"
-            }
+            $png=[Windows.Media.Imaging.BitmapImage]::new()
+            $png.BeginInit()
+            $png.CacheOption=[Windows.Media.Imaging.BitmapCacheOption]::OnLoad
+            $png.DecodePixelHeight=800
+            $png.StreamSource=$stream
+            $png.EndInit()
+            $expected[$n]=Get-FrameHash $png
         } finally { $stream.Dispose() }
+    }
+    foreach($n in ((0..14)+(14..0)+@(11,13,14,13,12,11,0,5))){
+        $loop.Show([int]$n)
+        $hero=$win.FindName('Hero').Source
+        if($hero.PixelHeight -ne 800 -or (Get-FrameHash $hero) -ne $expected[$n]){
+            throw "Displayed frame $n changed"
+        }
     }
     if($win.FindName('Hero').Height -ne 850){throw 'Unexpected close-up size'}
     $select.Invoke($ui,@([int]2))
