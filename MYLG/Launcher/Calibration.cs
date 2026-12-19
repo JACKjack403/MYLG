@@ -155,6 +155,7 @@ namespace OCLive
             if (releasing || stopping || !Running(tracker)) return false;
             try
             {
+                if (tray!=null) return tray.Request("key "+command)=="ok";
                 tracker.StandardInput.BaseStream.WriteByte((byte)command);
                 tracker.StandardInput.BaseStream.Flush();
                 return true;

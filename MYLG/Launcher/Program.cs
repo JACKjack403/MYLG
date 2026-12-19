@@ -19,7 +19,7 @@ using FilePath = System.IO.Path;
 
 [assembly: AssemblyTitle("MYLG Launcher")]
 [assembly: AssemblyProduct("MYLG")]
-[assembly: AssemblyVersion("1.4.3.0")]
+[assembly: AssemblyVersion("1.4.5.0")]
 [assembly: AssemblyDescription("Make You Live Again")]
 
 namespace OCLive
@@ -217,7 +217,8 @@ namespace OCLive
         {
             if (open!="Cal") HidePanel();
             if (greenScreen!=null) greenScreen.Dispose();
-            greenScreen=running ? new GreenScreen(player,QueueWindowCheck) : null;
+            greenScreen=running && tray==null ? new GreenScreen(player,QueueWindowCheck) : null;
+            screenReady=false;
             Button("GreenScreen").Visibility=Visibility.Collapsed;
             Button("Start").IsEnabled=true;
             UpdateCameraControls();
@@ -248,8 +249,8 @@ namespace OCLive
         {
             // Automated launcher tests must never open a physical camera.
             string source=review ? "Tools\\test_capture.py 39540 40" : "Tools\\capture.py --camera "+camera.Index;
-            return "-u "+source+" --hz "+rates[index]+" --watch-pid "+player.Id+
-                   " --watch-pid "+Process.GetCurrentProcess().Id+" --stop-on-eof"+(motionOn[4] || motionOn[5] || motionOn[6] || motionOn[10]
+            string watches=tray!=null ? "" : " --watch-pid "+player.Id+" --watch-pid "+Process.GetCurrentProcess().Id+" --stop-on-eof";
+            return "-u "+source+" --hz "+rates[index]+watches+(motionOn[4] || motionOn[5] || motionOn[6] || motionOn[10]
                         ? (motionOn[3] ? " --studio" : " --studio --no-gaze") : (motionOn[3] ? "" : " --legacy"))+
                    " --mouth-level "+mouthLevel+" --profile \""+profilePath+"\"";
         }
@@ -264,9 +265,14 @@ namespace OCLive
                 using(var socket=new UdpClient(new IPEndPoint(IPAddress.Loopback,39540))) { }
             }
             catch (SocketException) { Status("本机面捕端口 39540 已被占用",true); return; }
+            StartPlayer(exe);
+        }
+
+        void StartPlayer(string exe)
+        {
             try
             {
-                player=Process.Start(new ProcessStartInfo(exe,PlayerArgs()) {
+                player=tray!=null ? tray.Launch("play",PlayerArgs()) : Process.Start(new ProcessStartInfo(exe,PlayerArgs()) {
                     UseShellExecute=false,WorkingDirectory=FilePath.GetDirectoryName(exe) });
             }
             catch (Exception e) { Status(e.Message,true); return; }
@@ -288,8 +294,7 @@ namespace OCLive
             {
                 try
                 {
-                    tracker.StandardInput.BaseStream.WriteByte(show ? (byte)'P' : (byte)'H');
-                    tracker.StandardInput.BaseStream.Flush();
+                    if (!CalibrationCommand(show ? 'P' : 'H')) show=false;
                 }
                 catch (IOException) { show=false; }
                 catch (ObjectDisposedException) { show=false; }
@@ -341,6 +346,21 @@ namespace OCLive
                    "面捕中 · "+parts[1]+" Hz · "+(hasProfile ? "已应用校准" : Mode.Label), !face || missing);
         }
 
+        void ListenToTracker(Process source)
+        {
+            var reports=inbox=new TrackerInbox(delegate {
+                win.Dispatcher.BeginInvoke(new Action(()=>ReadReports(source)));
+            });
+            ConfigureInbox();
+            if (tray!=null) tray.Listen(source.Id,reports);
+            else
+            {
+                source.OutputDataReceived += (sender,e) => reports.Receive(e.Data);
+                source.BeginOutputReadLine();
+            }
+            WatchExit(source);
+        }
+
         void LaunchTracker()
         {
             ScanCameras();
@@ -356,14 +376,8 @@ namespace OCLive
                 RedirectStandardInput=true,RedirectStandardOutput=true };
             try
             {
-                var source=tracker=Process.Start(info);
-                var reports=inbox=new TrackerInbox(delegate {
-                    win.Dispatcher.BeginInvoke(new Action(()=>ReadReports(source)));
-                });
-                ConfigureInbox();
-                tracker.OutputDataReceived += (sender,e) => reports.Receive(e.Data);
-                tracker.BeginOutputReadLine();
-                WatchExit(tracker);
+                tracker=tray!=null ? tray.Launch("capture",info.Arguments) : Process.Start(info);
+                ListenToTracker(tracker);
                 if (calOpen) CalibrationCommand(calPending ? 'C' : 'M');
                 UpdateCameraControls();
                 CameraState("连接中");
@@ -385,7 +399,12 @@ namespace OCLive
             if (tracker!=null && !releasing)
             {
                 releasing=true;
-                try { tracker.StandardInput.Close(); } catch (IOException) { }
+                try
+                {
+                    if (tray!=null) tray.Request("release");
+                    else tracker.StandardInput.Close();
+                }
+                catch (IOException) { }
                 Status("正在关闭面捕…");
             }
             UpdateCameraControls();
@@ -401,15 +420,27 @@ namespace OCLive
 
         void UpdateGreenScreen(bool toggle)
         {
-            if (greenScreen==null || stopping || (toggle && !Running(player))) return;
+            if ((tray==null && greenScreen==null) || stopping || (toggle && !Running(player))) return;
             var button=Button("GreenScreen");
-            bool wasParked=greenScreen.Parked;
-            bool success=greenScreen.Update(toggle);
+            bool parked,success;
+            if (tray!=null)
+            {
+                string state=tray.Request(toggle ? "screen toggle" : "screen");
+                screenReady=success=state=="parked" || state=="shown";
+                parked=state=="parked";
+            }
+            else
+            {
+                success=greenScreen.Update(toggle);
+                screenReady=greenScreen.Ready;
+                parked=greenScreen.Parked;
+            }
             if (toggle && !success) Status("暂时无法移动绿幕窗口，请稍后重试",true);
-            if (wasParked==greenScreen.Parked && greenScreen.Ready && button.Visibility==Visibility.Visible) return;
-            button.Visibility=greenScreen.Ready ? Visibility.Visible : Visibility.Collapsed;
-            button.Content=greenScreen.Parked ? "显示绿幕" : "收起绿幕";
-            button.ToolTip=greenScreen.Parked ? "绿幕正在后台运行，点击查看角色窗口" : "将绿幕放到后台，保持 OBS 窗口采集";
+            string title=parked ? "显示绿幕" : "收起绿幕";
+            if (screenReady && button.Visibility==Visibility.Visible && title.Equals(button.Content)) return;
+            button.Visibility=screenReady ? Visibility.Visible : Visibility.Collapsed;
+            button.Content=title;
+            button.ToolTip=parked ? "绿幕正在后台运行，点击查看角色窗口" : "将绿幕放到后台，保持 OBS 窗口采集";
         }
 
         void QueueWindowCheck()
@@ -435,7 +466,7 @@ namespace OCLive
         {
             // Keep fast polling only if system hooks were unavailable. A late
             // capture heartbeat also shortens the next check to its deadline.
-            TimeSpan next=TimeSpan.FromMilliseconds(greenScreen.Watching ? 3000 : 350);
+            TimeSpan next=TimeSpan.FromMilliseconds(tray!=null || greenScreen.Watching ? 3000 : 350);
             if (inbox!=null && !releasing && win.WindowState!=WindowState.Minimized)
             {
                 TimeSpan remaining=inbox.UntilTimeout;
@@ -451,6 +482,7 @@ namespace OCLive
 
         void Tick()
         {
+            if (hiding) return;
             if (!Running(player))
             {
                 if (player==null) return;
@@ -471,6 +503,7 @@ namespace OCLive
                 UpdateSettings();
                 if (crash) Status("角色异常退出，请检查 Unity 日志",true);
                 if (closeAfterStop) win.Close();
+                else MinimizeToTray();
                 return;
             }
             if (stopping)
@@ -486,7 +519,7 @@ namespace OCLive
                 return;
             }
             UpdateGreenScreen(false);
-            if (!playerReady && greenScreen.Ready)
+            if (!playerReady && screenReady)
             {
                 playerReady=true;
                 ToggleCamera();
@@ -509,6 +542,7 @@ namespace OCLive
                 }
             }
             if (playerReady) ScheduleWatchdog();
+            MinimizeToTray();
         }
 
         void Stop()
@@ -551,6 +585,7 @@ namespace OCLive
                     Preview(false);
                     HidePanel();
                     Get<Image>("Scene").Source=null;
+                    MinimizeToTray();
                 }
                 else {
                     ApplyBackdrop();
@@ -565,7 +600,7 @@ namespace OCLive
             };
             timer.Tick += delegate { Tick(); };
             win.Closing += (sender,e) => {
-                if (player==null) return;
+                if (player==null || hiding) return;
                 e.Cancel=true;
                 if (stopping || MessageBox.Show(win,"关闭启动器将停止角色和面捕。要继续吗？","MYLG",
                     MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
@@ -671,29 +706,5 @@ namespace OCLive
             ReviewStage();
         }
 
-        [STAThread]
-        static int Main(string[] args)
-        {
-            bool review=args.Contains("--review");
-            try
-            {
-                bool first;
-                using (var mutex=new Mutex(true,@"Local\MYLGLauncher"+(review?"Review":""),out first))
-                {
-                    if (!first) return 0;
-                    var app=new Application();
-                    var ui=new Program(review);
-                    if (review) ui.Review();
-                    else app.Run(ui.win);
-                    return 0;
-                }
-            }
-            catch (Exception e)
-            {
-                if (review) File.WriteAllText(FilePath.Combine(AppDomain.CurrentDomain.BaseDirectory,"launcher-review.log"),e.ToString());
-                else MessageBox.Show(e.Message,"MYLG");
-                return 1;
-            }
-        }
     }
 }

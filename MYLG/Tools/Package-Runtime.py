@@ -148,22 +148,27 @@ def main():
     with tempfile.TemporaryDirectory(dir=archive.parent, prefix="mylg-") as temp:
         root = Path(temp) / "MYLG"
         copy(args.launcher, root / "MYLG Launcher.exe")
-        for name in ("MYLG-Modes.json", "Start-Capture.cmd", "Start-Compact.cmd",
+        for name in ("MYLG-Modes.json", "Start-Capture.cmd", "Start-Compact.cmd", "Start-NoTray.cmd",
                      "Start-Native540.cmd", "Start-Original.cmd", "requirements.txt", "Tools/capture.py",
                      "Tools/capture_runtime.py", "Tools/capture_compact.py", "Tools/capture_preview.py",
                      "Tools/calibration.py", "Tools/studio.py", "Tools/face_landmarker.task"):
             copy(APP / name, root / name)
         copy_player(root)
         copy_python(root, args.venv)
-        (root / "README.txt").write_text("""MYLG VTuber Studio · Windows x64
+        (root / "README.txt").write_text("""MYLG VTuber Studio 1.4.5 · Windows x64
 
 完整解压后运行 MYLG Launcher.exe。请保留 .venv、Build 和 Tools 的相对位置。
 运行需要 .NET Framework 4.x。包内已包含 Python 和面捕依赖。
 先关闭旧版角色和启动器。关掉「摄像头面捕」可仅启动角色。
+最小化启动器后，界面会退出以节省内存，托盘图标继续管理角色、绿幕和面捕。
+单击任务栏通知区域的 MYLG 图标或再次启动 MYLG Launcher.exe 即可恢复界面。
+请用启动器的「收起绿幕」保持 OBS 采集。右键托盘可显示绿幕或退出 MYLG。
+如需保留最小化窗口，请完全退出后双击 Start-NoTray.cmd，本次启动不使用托盘。
 开启面捕后可在「表情校准」中校准。四档输出均可在启动器中选择。
+本版对已验证的模型与依赖自动启用精简解析。设置环境变量 MYLG_COMPACT_FACE=0 可改用标准解析。
 通过「OBS 输出」导入对应场景集合。切换到极限模式时也请切换 OBS 场景。
 如需恢复原版 Unity 图形接口选择、全精度和逐帧绘制，请先退出启动器和角色。
-双击 Start-Original.cmd 即可。重新打开 MYLG Launcher.exe 会再次启用优化。
+双击 Start-Original.cmd 可使用兼容渲染。完整回退到 1.4.4 请改用原版目录。
 
 本项目为非官方作品。示例角色由《原神》芙宁娜模型修改而来，原角色设计归米哈游所有。
 项目由 JACKjack403 整理。面捕使用 Google MediaPipe Face Landmarker 和 OpenCV。

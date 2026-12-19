@@ -6,7 +6,7 @@ $live=Split-Path $PSScriptRoot
 $exe=if($Stage){'MYLG Launcher.next.exe'}else{'MYLG Launcher.exe'}
 Add-Type -AssemblyName PresentationFramework
 $asm=[Reflection.Assembly]::LoadFile((Resolve-Path -LiteralPath (Join-Path $live $exe)).Path)
-if ($asm.GetName().Version -ne [Version]'1.4.3.0'){throw 'Build the 1.4.3 launcher first'}
+if ($asm.GetName().Version -ne [Version]'1.4.5.0'){throw 'Build the 1.4.5 launcher first'}
 $scene=$asm.GetType('OCLive.ObsScene')
 $program=$asm.GetType('OCLive.Program')
 $modes=$asm.GetType('OCLive.PerformanceMode')
