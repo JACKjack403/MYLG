@@ -245,12 +245,15 @@ void configureCamera(ICaptureGraphBuilder2* builder, IBaseFilter* source, int hz
 // and never build up a catch-up burst after a pause or a slow camera.
 class CameraCadence {
     const double period;
-    double due = -1;
+    double due = -1, last = -1;
 public:
     explicit CameraCadence(int hz) : period(1.0 / hz) {}
     bool admit(double now) {
         if (due < 0) due = now;
-        if (now < due - .4*period) return false;
+        // A delayed callback and its successor can arrive in a single
+        // driver batch. Don't turn that into consecutive inference bursts.
+        if (now < due - .4*period || now-last < .4*period) return false;
+        last = now;
         // A source just above the cap can arrive almost .6 periods late
         // after skipping a frame. Preserve phase throughout that range.
         due = (now-due > .61*period ? now : due) + period;

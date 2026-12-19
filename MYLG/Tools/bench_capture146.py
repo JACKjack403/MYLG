@@ -145,6 +145,7 @@ def benchmark(tmp, clip, hz, version, iteration, warmup, duration, native_pair=F
 
 
 def main():
+    os.environ["OPENCV_OPENCL_RUNTIME"] = "disabled"
     import cv2
     from test_capture145 import write_clip
     p = argparse.ArgumentParser(description=__doc__)

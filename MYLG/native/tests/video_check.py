@@ -1,10 +1,12 @@
 r"""No hardware required. From MYLG use .\.venv\Scripts\python.exe -B native\tests\video_check.py"""
 import base64
+import os
 import struct
 import subprocess
 import tempfile
 from pathlib import Path
 
+os.environ["OPENCV_OPENCL_RUNTIME"] = "disabled"
 import cv2
 import numpy as np
 
@@ -37,7 +39,7 @@ def run(temp):
     libs = '-lole32 -loleaut32 -lstrmiids -luuid -lwindowscodecs -lcrypt32 -lmfplat -lmfreadwrite -lmfuuid'.split()
     subprocess.run([compiler, *flags, Path(__file__).with_name('VideoCheck.cpp'), *libs, '-o', exe], check=True)
     subprocess.run([exe, '-', 'check', '-'], timeout=15, check=True)
-    print('PASS 48 rates, jitter, pause, DIB ownership, short sample, 2560 packed RGB rows and guards')
+    print('PASS 48 rates, jitter, pause, bunched frames, DIB ownership, short sample, 2560 packed RGB rows and guards')
 
     def verify(source, mode, expected, lossless=True):
         output = temp / 'pixels.rgb'

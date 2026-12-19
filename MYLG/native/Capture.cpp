@@ -4,6 +4,7 @@
 #include <objbase.h>
 #include "Detector.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -90,12 +91,19 @@ double cpu() {
 // the preview, tracker, socket, settings and calibration files.
 struct Control {
     HANDLE stop=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    std::atomic<bool> stopping{false};
     std::mutex lock;
     std::string pending;
     ~Control() { if (stop) CloseHandle(stop); }
-    bool stopped() const { return WaitForSingleObject(stop,0)==WAIT_OBJECT_0; }
-    void requestStop() {
+    // Camera frames only read an in-memory flag. A file replay can be
+    // asleep in a wait and is interrupted by the same cancellation.
+    bool stopped() const { return stopping.load(std::memory_order_relaxed); }
+    void cancel() {
+        stopping.store(true,std::memory_order_relaxed);
         SetEvent(stop);
+    }
+    void requestStop() {
+        cancel();
         Sleep(2000);
         // Last resort if the driver did not return for a graceful shutdown.
         TerminateProcess(GetCurrentProcess(),0);
@@ -119,7 +127,7 @@ std::shared_ptr<Control> monitor(const Options& o) {
             HANDLE proc=OpenProcess(SYNCHRONIZE,FALSE,pid);
             if (!proc) {
                 for (HANDLE h:watches) CloseHandle(h);
-                SetEvent(control->stop);
+                control->cancel();
                 return control;
             }
             watches.push_back(proc);

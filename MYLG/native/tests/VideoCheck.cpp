@@ -21,6 +21,11 @@ void checks() {
                 throw std::runtime_error("Dropped jittered input");
         if (!clock.admit(100) || clock.admit(100.0001))
             throw std::runtime_error("Backlog after stall");
+        CameraCadence batched(target);
+        if (!batched.admit(0) || !batched.admit(1.59/target) ||
+            batched.admit(1.61/target) || !batched.admit(2.35/target) ||
+            !batched.admit(3./target))
+            throw std::runtime_error("Batch burst or lost cadence after delayed frame");
     }
     // Every vector tail, unaligned input/output, both scan directions, guards.
     for (int w=1;w<=640;++w) for (int channels : {3,4}) {
