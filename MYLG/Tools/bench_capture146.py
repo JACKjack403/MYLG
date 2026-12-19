@@ -1,6 +1,7 @@
-"""Paired Windows 1.4.5/1.4.6 tracker measurements on identical BGR pixels.
+"""Paired Windows tracker measurements on identical BGR pixels.
 
-Stage-Bench14.ps1 must have staged portable 1.4.5 and 1.4.6 builds.
+Stage-Bench14.ps1 must have staged portable 1.4.5 and 1.4.6 builds
+or 1.4.6 and 1.4.7 with --native-pair.
 Each process runs the actual sender with its default inference settings. The
 Python test adapter replaces only the device reader and annotates read/send
 times. Both clocks use the same Windows performance counter. No webcam is used.
@@ -79,15 +80,17 @@ def sample(process):
     return (time.perf_counter(), (ts[2].value+ts[3].value)*1e-7, mem.working/2**20, mem.private/2**20)
 
 
-def benchmark(tmp, clip, hz, version, iteration, warmup, duration):
+def benchmark(tmp, clip, hz, version, iteration, warmup, duration, native_pair=False):
     import numpy as np
-    root = STAGE/('load13' if version=='1.4.5' else 'load14')
+    reference = '1.4.6' if native_pair else '1.4.5'
+    root = STAGE/('load13' if version==reference else 'load14')
     py = root/'.venv/Scripts/python.exe'
     assert (py.parent/'python312._pth').is_file(), 'Use the same portable venv for both tests'
     cmd = ([py,'-B','-u',HERE,'--adapter','Tools/capture.py'] if version=='1.4.5'
            else [root/'Tools/MYLG Capture.exe','--trace'])
     env = {k:v for k,v in os.environ.items() if not k.startswith('MYLG_')}
     env['MPLCONFIGDIR'] = str(tmp/'mpl')
+    env['OPENCV_OPENCL_RUNTIME'] = 'disabled'
     arrival, stats = [], []
     n = (warmup + duration + 1)*hz
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sink, tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
@@ -104,7 +107,7 @@ def benchmark(tmp, clip, hz, version, iteration, warmup, duration):
                     arrival.append(time.perf_counter())
                     assert len(data)==88
                     sink.sendto(b'OC1',addr)
-                    if i>=warmup*hz and i<=(warmup+duration)*hz and i%hz==0:
+                    if i in (warmup*hz, (warmup+duration)*hz):
                         stats.append(sample(child))
                 if child.wait(timeout=8):
                     raise RuntimeError(f'Sender exit code {child.returncode}')
@@ -119,7 +122,7 @@ def benchmark(tmp, clip, hz, version, iteration, warmup, duration):
                 raise
         out.seek(0)
         trace = [list(map(float,line.split()[1:4])) for line in out if line.startswith(b'TRACE ')]
-    assert len(stats)==duration+1 and len(trace)==len(arrival)==n
+    assert len(stats)==2 and len(trace)==len(arrival)==n
     dt = stats[-1][0]-stats[0][0]
     cpu = (stats[-1][1]-stats[0][1])/dt
     span = slice(warmup*hz,(warmup+duration)*hz)
@@ -135,6 +138,7 @@ def benchmark(tmp, clip, hz, version, iteration, warmup, duration):
                   WorkingMiB=statistics.mean(s[2] for s in stats),
                   PrivateMiB=statistics.mean(s[3] for s in stats),
                   BGRtoUDPp50ms=np.percentile(ms,50),BGRtoUDPp95ms=np.percentile(ms,95),
+                  BGRtoUDPp99ms=np.percentile(ms,99),OverBudget=int((ms > 1000/hz).sum()),
                   BGRtoSendp50ms=np.median(1000*(done-ready)),
                   ReadToUDPp50ms=np.median(1000*(end-start)),FirstPacketMs=(arrival[0]-boot)*1000)
     return {k:round(float(v),5) if isinstance(v,(float,np.floating)) else v for k,v in values.items()}
@@ -145,6 +149,7 @@ def main():
     from test_capture145 import write_clip
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('name')
+    p.add_argument('--native-pair',action='store_true', help='Compare staged 1.4.6 and 1.4.7 native senders')
     p.add_argument('--hz',type=int,nargs='+',choices=(15,20,30,60),default=[30,60])
     p.add_argument('--rounds',type=int,default=4)
     p.add_argument('--duration',type=int,default=10)
@@ -172,8 +177,9 @@ def main():
             for r in range(1,args.rounds+1):
                 order = 1 if r%2 else -1
                 for hz in args.hz[::order]:
-                    for version in ['1.4.5','1.4.6'][::order]:
-                        row = benchmark(tmp,clips[hz],hz,version,r,args.warmup,args.duration)
+                    pair = ['1.4.6','1.4.7'] if args.native_pair else ['1.4.5','1.4.6']
+                    for version in pair[::order]:
+                        row = benchmark(tmp,clips[hz],hz,version,r,args.warmup,args.duration,args.native_pair)
                         if writer is None:
                             writer=csv.DictWriter(csvfile,fieldnames=list(row))
                             writer.writeheader()

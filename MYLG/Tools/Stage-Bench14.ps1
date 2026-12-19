@@ -67,6 +67,8 @@ foreach($version in '13','14'){
 Push-Location $live
 try {
 @'
+import os
+os.environ["OPENCV_OPENCL_RUNTIME"]="disabled"
 import cv2, math
 cv2.setNumThreads(1)
 sample=cv2.imread('.venv/Lib/site-packages/matplotlib/mpl-data/sample_data/grace_hopper.jpg')

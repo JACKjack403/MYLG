@@ -1,0 +1,47 @@
+# Run one fixed, uncapped offscreen D3D11 workload across both tray builds.
+# No other process's frames, sensors, screens or inputs are observed.
+param([Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Name,
+      [ValidateRange(2,12)][int]$Rounds=4,[ValidateRange(6,18)][int]$Seconds=12,
+      [ValidateRange(0,31)][int]$Adapter=0,
+      [ValidateSet('quality','balanced')][string]$Mode='quality')
+$ErrorActionPreference='Stop'
+$app=Split-Path $PSScriptRoot
+$out=Join-Path $app 'diagnostics\v14'
+$frames=Join-Path $out "$Name-frames.csv"
+if (Get-Process MYLG,Bench13,Session147,Game14,obs64,r5apex* -ErrorAction SilentlyContinue) {
+    throw 'A player, game or recording is already running'
+}
+if ((Test-Path $frames) -or (Test-Path "$out\$Name.csv")) {throw 'Choose a new session name'}
+$exe=& "$PSScriptRoot\Game14\Build.ps1" -Session
+$start=[Diagnostics.ProcessStartInfo]::new($exe,"$Seconds $Adapter ""$frames""")
+$start.RedirectStandardInput=$start.RedirectStandardOutput=$true
+$start.UseShellExecute=$false
+$start.CreateNoWindow=$true
+$workloadProcess=[Diagnostics.Process]::Start($start)
+try {
+    $ready=$workloadProcess.StandardOutput.ReadLineAsync()
+    if (!$ready.Wait(20000) -or $ready.Result -notmatch '^ready \d+ NVIDIA ') {
+        throw 'Expected the dedicated NVIDIA adapter for this test'
+    }
+    $ready.Result | Set-Content -LiteralPath "$out\$Name-device.txt"
+    $run={
+        $workloadProcess.StandardInput.WriteLine('run')
+        $done=$workloadProcess.StandardOutput.ReadLineAsync()
+        if (!$done.Wait(35000) -or $done.Result -notmatch '^done (\d+)$') { throw 'Workload interrupted' }
+        [int]$Matches[1]
+    }
+    # The first and last segments are controls with no avatar running.
+    [void](& $run)
+    & "$PSScriptRoot\Measure-Bench14.ps1" -Name $Name -Rounds $Rounds -Modes $Mode -Warmup 3 -Samples ($Seconds+4) -HighRate:($Mode -eq 'quality') -Cases 146,147 -Workload $run
+    [void](& $run)
+    $workloadProcess.StandardInput.Close()
+    if (!$workloadProcess.WaitForExit(15000) -or $workloadProcess.ExitCode) {throw 'Workload failed'}
+} finally {
+    if (!$workloadProcess.HasExited) {
+        $workloadProcess.StandardInput.Close()
+        if (!$workloadProcess.WaitForExit(30000)) { $workloadProcess.Kill() }
+    }
+    $workloadProcess.Dispose()
+}
+& "$app\.venv\Scripts\python.exe" -B "$PSScriptRoot\game147.py" $Name
+if ($LASTEXITCODE) { throw 'Frame validation failed' }

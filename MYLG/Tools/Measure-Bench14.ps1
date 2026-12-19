@@ -2,6 +2,7 @@
 # reference and candidate test copies, pre-recorded sample and an isolated desktop.
 # For -Cases 146,147 use the 1.4.6 worktree as -Reference. Samples is elapsed seconds.
 param([int]$Rounds=4, [int]$Samples=12, [string[]]$Modes=@('quality','balanced','eco'),[switch]$MatchCapture,[switch]$LowRate,
+    [scriptblock]$Workload,
     [ValidateSet('13','original','14','144','145','146','147','stock','narrow','jobs','full','compact','d11','d11compact','native')][string[]]$Cases=@('13','14'),[string]$Name='comparison',[int]$Warmup=6,[switch]$HighRate)
 $ErrorActionPreference='Stop'
 if($Name -notmatch '^[a-zA-Z0-9_-]+$' -or $Samples -lt 3 -or $Warmup -lt 1 -or $Rounds -lt 1) {throw 'Invalid run options'}
@@ -106,7 +107,8 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
         $values.StartQpc=[Diagnostics.Stopwatch]::GetTimestamp()
         $elapsed=[Diagnostics.Stopwatch]::StartNew()
         # Two process snapshots only. No periodic device or sensor queries.
-        Start-Sleep -Seconds $Samples
+        if ($Workload) { $values.GameRun=& $Workload $Samples }
+        else { Start-Sleep -Seconds $Samples }
         $seconds=$elapsed.Elapsed.TotalSeconds
         $values.EndQpc=[Diagnostics.Stopwatch]::GetTimestamp()
         $values.Seconds=[Math]::Round($seconds,3)
