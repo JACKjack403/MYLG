@@ -174,7 +174,7 @@ namespace OCLive
             }
             string keys=File.ReadAllText(tracker+".keys");
             if (!keys.Contains("MC") || !keys.Contains("P") || !keys.Contains("H") ||
-                !keys.Contains("N") || !keys.EndsWith("!")) throw new Exception("Control channel "+keys);
+                !keys.Contains("HNQU") || !keys.EndsWith("!")) throw new Exception("Control channel "+keys);
             Log("PASS restore twice, preview, calibration, green screen, camera restart, graceful close and EOF "+keys);
             Log("PASS compact layout bounds, monitor removal, virtual camera key with separator and non-ASCII text");
             File.Delete("tracking");

@@ -12,6 +12,8 @@ import threading
 import time
 
 if __name__ == '__main__':
+    # NumPy frames and the CPU model need no OpenCL device discovery.
+    os.environ['OPENCV_OPENCL_RUNTIME'] = 'disabled'
     from capture_runtime import load_mediapipe
     mp = load_mediapipe()
 else:
@@ -308,7 +310,9 @@ def run():
                 # images can be superseded in the worker, never UDP frames.
                 preview.submit(now, frame)
                 del frame
-                if args.watch_pid and now >= next_status:
+                if not cal.reporting:
+                    next_status = 0
+                elif args.watch_pid and now >= next_status:
                     rate = frames / max(.001, now - start + 1 / args.hz)
                     preview.report(f'INPUT {rate:.0f} {int(face_found)}')
                     next_status = now + .35

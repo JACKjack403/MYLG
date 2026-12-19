@@ -312,7 +312,8 @@ void capture(const Options& o,const std::shared_ptr<Control>& ctl) {
         if (o.trace) trace.push_back({begin,frame.bgrReady ? frame.bgrReady : ready,
                                       seconds(),last,!reuse,result.count!=0});
         preview.submit(now,frame);
-        if (!o.watches.empty() && now>=nextStatus) {
+        if (!map.reporting()) nextStatus=0;
+        else if (!o.watches.empty() && now>=nextStatus) {
             int rate=int(std::nearbyint(frames/std::max(.001,now+1./o.hz)));
             preview.report("INPUT "+std::to_string(rate)+(found ? " 1" : " 0"));
             nextStatus=now+.35;

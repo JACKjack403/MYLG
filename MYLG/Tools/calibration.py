@@ -189,6 +189,7 @@ class Calibration:
         self.profile = self.guide = None
         self.status = 'default'
         self.monitor = False
+        self.reporting = True
         self.next_report = 0
         self.report = print
         if path and path.exists():
@@ -203,6 +204,9 @@ class Calibration:
 
     def command(self, cmd):
         self.next_report = 0
+        if cmd in (b'Q', b'U'):
+            self.reporting = cmd == b'U'
+            return
         if b'0' <= cmd <= b'8':
             self.mouth_level = int(cmd)
         elif cmd == b'M':
@@ -246,7 +250,7 @@ class Calibration:
                     self.guide = None
                     self.next_report = 0
         output = remap(self.profile, values, 1 + self.mouth_level*.5)
-        if self.path and now >= self.next_report:
+        if self.reporting and self.path and now >= self.next_report:
             g = self.guide
             step = g.step if g else -1
             left = math.ceil(g.durations[step]-g.elapsed) if g else 0

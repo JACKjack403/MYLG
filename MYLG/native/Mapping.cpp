@@ -526,7 +526,7 @@ struct Mapping::State {
     bool useStudio, noGaze, legacy;
     std::function<void(const std::string&)> report;
     const char* status = "default";
-    bool monitor = false;
+    bool monitor = false, reporting = true;
     double nextReport = 0;
     optional<Profile> profile;
     optional<Guide> guide;
@@ -548,6 +548,7 @@ struct Mapping::State {
     void command(char c) {
         nextReport = 0;
         if (c >= '0' && c <= '8') level = c - '0';
+        else if (c == 'Q' || c == 'U') reporting = c == 'U';
         else if (c == 'M') monitor = true;
         else if (c == 'N' || c == 'X') {
             monitor = c == 'X';
@@ -575,7 +576,7 @@ struct Mapping::State {
     }
 
     void feedback(double now, bool detected, bool received, const Values& v) {
-        if (path.empty() || now < nextReport || !report) return;
+        if (!reporting || path.empty() || now < nextReport || !report) return;
         int step = guide ? guide->step : -1;
         int left = guide ? int(std::ceil(Guide::duration[step]-guide->elapsed)) : 0;
         const auto& duration = Guide::duration;
@@ -621,5 +622,6 @@ Mapping::~Mapping() = default;
 void Mapping::command(char c) { state->command(c); }
 Packet Mapping::tick(double nowSec, const Face* face, bool received) { return state->tick(nowSec, face, received); }
 bool Mapping::calibrating() const { return state->guide.has_value(); }
+bool Mapping::reporting() const { return state->reporting; }
 
 } // namespace mylg

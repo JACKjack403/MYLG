@@ -29,6 +29,7 @@ public:
     void command(char cmd);
     Packet tick(double nowSec, const Face* face, bool received);
     bool calibrating() const;
+    bool reporting() const;
 
 private:
     struct State;

@@ -60,7 +60,17 @@ namespace OCLive
     sealed class TrayHost : IDisposable
     {
         readonly string root=AppDomain.CurrentDomain.BaseDirectory;
-        readonly Control dispatcher=new Control();
+        sealed class DispatcherWindow : Control
+        {
+            public Action DisplayChanged;
+            protected override void WndProc(ref Message message)
+            {
+                base.WndProc(ref message);
+                // WM_DISPLAYCHANGE, WM_DPICHANGED
+                if ((message.Msg==0x007e || message.Msg==0x02e0) && DisplayChanged!=null) DisplayChanged();
+            }
+        }
+        readonly DispatcherWindow dispatcher=new DispatcherWindow();
         readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
         readonly NotifyIcon icon=new NotifyIcon();
         readonly ContextMenu menu=new ContextMenu();
@@ -81,6 +91,7 @@ namespace OCLive
         {
             // The dispatcher is never shown. A real handle is needed for BeginInvoke.
             dispatcher.CreateControl();
+            dispatcher.DisplayChanged=QueueWindowCheck;
             menu.MenuItems.Add("打开 MYLG",delegate { Open(); }).DefaultItem=true;
             toggle=menu.MenuItems.Add("显示绿幕",delegate { RefreshWindow(true); });
             menu.MenuItems.Add("-");
@@ -208,6 +219,7 @@ namespace OCLive
                         listening=tracker!=null && !releasing && data==tracker.Id.ToString();
                         if (listening)
                         {
+                            Key('U'); // Request a fresh heartbeat and calibration snapshot on restore.
                             if (lastCal!=null) Send("@"+data+" "+lastCal);
                             if (lastInput!=null && (DateTime.UtcNow-inputAt).TotalSeconds<6)
                                 Send("@"+data+" "+lastInput);
@@ -265,7 +277,7 @@ namespace OCLive
             lastCal=lastInput=null;
             source.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e) {
                 if (e.Data!=null) Post(delegate {
-                    if (source!=tracker || releasing) return;
+                    if (source!=tracker || releasing || detaching || panel==null) return;
                     string line=e.Data;
                     if (line.StartsWith("CAL ",StringComparison.Ordinal)) lastCal=line;
                     else if (line.StartsWith("INPUT ",StringComparison.Ordinal)) { lastInput=line; inputAt=DateTime.UtcNow; }
@@ -274,6 +286,8 @@ namespace OCLive
                 });
             };
             source.BeginOutputReadLine();
+            // Native failure can restart the fallback after WPF has left.
+            if (panel==null || detaching) Key('Q');
             if (retry && lastMouth!='\0') Key(lastMouth);
             RefreshWindow(false);
         }
@@ -297,6 +311,8 @@ namespace OCLive
             listening=false;
             Key('H'); // Stop viewfinder, including after an unexpected panel exit.
             Key('N'); // Dismiss calibration as on an ordinary minimize.
+            Key('Q'); // No status pipe traffic while there is no subscriber.
+            lastCal=lastInput=null;
         }
 
         void ReleaseTracker()
@@ -322,8 +338,11 @@ namespace OCLive
             toggle.Text=window==null || window.Parked ? "显示绿幕" : "收起绿幕";
             icon.Text=player==null ? "MYLG" : tracker==null || releasing ? "MYLG · 角色运行中" :
                 "MYLG · 角色和面捕运行中 · "+CaptureBackend.Label(captureKind);
-            timer.Interval=exiting ? 250 : window==null || !window.Ready ? 60 : window.Watching ? 3000 : 350;
-            timer.Enabled=exiting || player!=null || tracker!=null;
+            // Child exit, minimize, moves and display changes already arrive as
+            // events. Keep a bounded shutdown retry and a fallback for failed hooks.
+            bool needsWindow=window!=null && (!window.Ready || !window.Watching);
+            timer.Interval=exiting ? 250 : window!=null && !window.Ready ? 60 : 350;
+            timer.Enabled=exiting || needsWindow;
         }
 
         void CollectExited()
