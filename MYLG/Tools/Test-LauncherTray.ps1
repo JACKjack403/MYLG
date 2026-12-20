@@ -70,12 +70,16 @@ video.release()
     }
     & "$PSScriptRoot\Start-IsolatedDesktop13.ps1" -FilePath "$test\TestTray.exe" -WorkingDirectory $test -Arguments $tail -TimeoutSeconds 90
     $status=$LASTEXITCODE
-    Get-Content .\result.log -Encoding UTF8
+    $report=Get-Content .\result.log -Encoding UTF8
     if ($status) {
+        $report
         Get-ChildItem -Filter '*.error' | Get-Content -Encoding UTF8
         throw "Tray fixture failed ($status). Details in $test"
     }
 } finally { Pop-Location }
+# Resolve downstream relative paths (e.g. Tee-Object) in the caller's
+# directory so they cannot keep a log open in the disposable fixture.
+$report
 # Delete only the directory created by this test, and retain failures for diagnosis.
 $dir=Get-Item -LiteralPath $test
 $parent=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')

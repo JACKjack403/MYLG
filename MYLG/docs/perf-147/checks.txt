@@ -1,0 +1,44 @@
+PASS Unity script assembly matches the reviewed build
+PASS Build/Windows identical files: 140
+PASS .venv identical files: 3212
+PASS unchanged model and settings. Python, sender and launcher match build.
+PASS fallback signal from unrecognized dll
+PASS fallback signal from unrecognized model
+PASS native launch under a non-ASCII path without an interpreter
+PASS 2560 x 1440: three independent scenes, original filters, no extreme crop, centered 400 x 384
+PASS 320 x 180: three independent scenes, original filters, no extreme crop, centered 187.5 x 180
+PASS all 15 frames and portrait sizing
+PASS all three imports through the launcher using isolated OBS settings
+PASS launcher migration, independent rates, fixed extreme width, restored narrow preference and malformed settings fallback
+PASS native 133 packets, two quiet intervals and restores, EOF
+PASS python 133 packets, two quiet intervals and restores, EOF
+Native vs Python identical packets=1080/1080 blank=198 max absolute delta=0.0
+PASS 15 Hz exact poses, expressions, gaze, protocol lengths, mouth levels, calibration and profiles
+PASS 20 Hz exact poses, expressions, gaze, protocol lengths, mouth levels, calibration and profiles
+PASS 30 Hz exact poses, expressions, gaze, protocol lengths, mouth levels, calibration and profiles
+PASS 60 Hz exact poses, expressions, gaze, protocol lengths, mouth levels, calibration and profiles
+PASS 10719 byte-identical UDP payloads, 876 blank frames, 2910 identical CAL messages
+PASS: all rates, optional winks, speech, smiles, blink curve, saved neutral and gaze
+PASS: separated devices, reload, invalid file, missing face/receiver, retry, cancel, write failure, reset
+PASS: UDP bounds, malformed packets, NaN and timeout
+PASS: 36-byte gaze bounds, blink, timeout, recovery and 28-byte fallback
+PASS: 88-byte studio face, signed lean, 80-byte rejection, infinity and legacy reset
+PASS: MediaPipe -> C++ UDP -> C# receiver -> neutral
+PASS: UDP bounds, malformed packets, NaN and timeout
+PASS: 36-byte gaze bounds, blink, timeout, recovery and 28-byte fallback
+PASS: 88-byte studio face, signed lean, 80-byte rejection, infinity and legacy reset
+PASS: MediaPipe -> Python UDP -> C# receiver -> neutral
+PASS Backup in tray and --no-tray, selected Backup
+PASS packaged player + MediaPipe, two restores, live preview, UDP feedback, tracker restart and clean exit
+PASS Native in tray and --no-tray, selected Native
+PASS packaged player + MediaPipe, two restores, live preview, UDP feedback, tracker restart and clean exit
+PASS Python in tray and --no-tray, selected Python
+PASS packaged player + MediaPipe, two restores, live preview, UDP feedback, tracker restart and clean exit
+PASS quality quality MYLG 1.4.5 portrait=1904x2160 resolve=center depth=16
+PASS balanced balanced MYLG 1.4.5 portrait=1268x1440 resolve=center depth=16
+PASS eco eco MYLG 1.4.5 portrait=952x1080 resolve=center depth=16
+PASS extreme extreme MYLG 1.4.5 portrait=800x768 resolve=center depth=16
+PASS narrow-balanced balanced MYLG 1.4.5 portrait=1268x1440 resolve=center depth=16
+PASS garment 25 replacements=6 changed=14
+PASS garment 50 replacements=0 changed=0
+PASS garment 80 replacements=6 changed=14

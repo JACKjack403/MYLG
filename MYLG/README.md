@@ -1,8 +1,10 @@
-# MYLG 1.4.6 · 角色舞台
+# MYLG 1.4.7 · 角色舞台
+
+**和大型游戏一起运行**　用启动器开播后，最小化到托盘即可。1.4.7 会精简镜头外的服装网格，暂停隐藏面板的状态更新，并尝试降低角色与面捕进程的调度优先级。原有画质、输出帧率、摄像头和 OBS 场景可以继续使用。若高负载下角色动作不稳，请退出托盘，再用 [Start-Standard.cmd](Start-Standard.cmd) 关闭这次的调度调整。[画面对比、并发测试和已知限制](docs/perf-147/README.md)
 
 **原生面捕**　运行 [MYLG Launcher.exe](MYLG%20Launcher.exe)，打开「摄像头面捕」后启动角色。面捕状态栏和托盘提示会显示当前使用的 C++ 或 Python。使用原有摄像头时，已保存的七步校准仍然有效。原生程序缺失、无法初始化或运行异常退出时，启动器会尝试一次 Python 回退。
 
-如需手动使用 1.4.5 的 Python 面捕，请完全退出托盘和角色后双击 [Start-Python.cmd](Start-Python.cmd)。两条路径共用同一个模型、MediaPipe 动态库和设备校准文件，请保留整个 .venv 目录。[查看 1.4.6 的实测与开发复测步骤](docs/native-146.md)。
+如需手动使用 Python 面捕，请完全退出托盘和角色后双击 [Start-Python.cmd](Start-Python.cmd)。两条路径共用同一个模型、MediaPipe 动态库和设备校准文件，请保留整个 .venv 目录。[查看 1.4.6 的实测与开发复测步骤](docs/native-146.md)。
 
 **后台运行**　启动角色后，最小化启动器即可释放图形界面。单击系统托盘里的 MYLG 图标，或再次运行 [MYLG Launcher.exe](MYLG%20Launcher.exe)，可回到原会话。右键托盘图标可查看绿幕或退出。想保留任务栏窗口，请先完整退出，再用 [Start-NoTray.cmd](Start-NoTray.cmd) 启动。
 

@@ -1,10 +1,12 @@
 # MYLG VTuber Studio ｜ 一颗摄像头，让你的虚拟角色开播
 
-用普通摄像头驱动 3D 角色，再把画面送进 OBS。MYLG 1.4.6 面向 Windows 直播，随项目提供示例角色、Blender 源文件和 Unity 工程。
+用普通摄像头驱动 3D 角色，再把画面送进 OBS。MYLG 1.4.7 面向 Windows 直播，随项目提供示例角色、Blender 源文件和 Unity 工程。
+
+**和大型游戏一起运行**　用启动器开播后，最小化到托盘即可。1.4.7 会精简镜头外的服装网格，暂停隐藏面板的状态更新，并尝试降低角色与面捕进程的调度优先级。原有画质、输出帧率、摄像头和 OBS 场景可以继续使用。若高负载下角色动作不稳，请退出托盘，再用 [Start-Standard.cmd](MYLG/Start-Standard.cmd) 关闭这次的调度调整。[画面对比、并发测试和已知限制](MYLG/docs/perf-147/README.md)
 
 使用 [MYLG Launcher.exe](MYLG/MYLG%20Launcher.exe) 启动。最小化后，托盘管理角色和面捕，图形界面释放内存。单击托盘图标或再次启动程序即可恢复界面。若想保留传统任务栏窗口，完全退出后双击 [Start-NoTray.cmd](MYLG/Start-NoTray.cmd)。
 
-面捕优先使用 C++，保留 1.4.5 的模型、表情映射和校准文件。启动器会在原生面捕不可用时尝试 Python。查看面捕状态栏或托盘提示可以确认当前路径。要手动选回 Python，请退出托盘后双击 [Start-Python.cmd](MYLG/Start-Python.cmd)。[查看本版实测与兼容性](MYLG/docs/native-146.md)
+面捕优先使用 C++，保留 1.4.5 的模型、表情映射和校准文件。启动器会在原生面捕不可用时尝试 Python。查看面捕状态栏或托盘提示可以确认当前路径。要手动选回 Python，请退出托盘后双击 [Start-Python.cmd](MYLG/Start-Python.cmd)。[查看 1.4.6 原生面捕记录](MYLG/docs/native-146.md)
 
 ![MYLG 1.4.3 启动器与角色舞台](MYLG/docs/launcher.png)
 

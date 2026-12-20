@@ -1,0 +1,11 @@
+lighting   1920x1080  frames equal 6/6 (byte-identical PNGs 6)  changed pixels 0  max RGB delta 0/255
+           no per-frame lighting state lines emitted
+studio     1280x720  frames equal 330/330 (byte-identical PNGs 330)  changed pixels 0  max RGB delta 0/255
+           state lines equal 330/330  max numeric delta 0
+motion     960x540  frames equal 330/330 (byte-identical PNGs 330)  changed pixels 0  max RGB delta 0/255
+           state lines equal 1650/1650  max numeric delta 0
+expression 960x540  frames equal 450/450 (byte-identical PNGs 450)  changed pixels 0  max RGB delta 0/255
+           state lines equal 450/450  max numeric delta 0
+framing    400x384  frames equal 600/600 (byte-identical PNGs 600)  changed pixels 0  max RGB delta 0/255
+           framing positions and margins equal 600/600
+PASS  frames equal 1716/1716  state lines equal 2430/2430  changed pixels 0  max RGB delta 0/255  max numeric delta 0
