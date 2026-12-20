@@ -1,0 +1,9 @@
+Mode,Resolution,Samples,MaxChangedBytes
+balanced,1280x720,3,0
+eco,960x540,3,0
+extreme,400x384,3,0
+narrow-balanced,672x720,3,0
+quality,1920x1080,3,0
+tight-balanced,634x720,3,0
+tight-eco,476x540,3,0
+tight-quality,952x1080,3,0

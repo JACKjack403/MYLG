@@ -8,7 +8,7 @@
 
 Use a regular webcam to drive your 3D avatar and start streaming. MYLG is a free-to-use Windows VTuber Studio with publicly available source code. It supports face tracking, expression recognition, body motion following, and OBS streaming output—no subscription, paid license, or expensive professional equipment required.
 
-**免费下载 / Free Download:** [下载最新版本 MYLG 1.4.7 / Download the latest MYLG 1.4.7](https://github.com/JACKjack403/MYLG/releases/latest)
+**免费下载 / Free Download:** [下载最新版本 MYLG 1.4.8 / Download the latest MYLG 1.4.8](https://github.com/JACKjack403/MYLG/releases/latest)
 
 - 完全免费使用 / Free to use
 - 普通摄像头即可面捕 / Face tracking with a regular webcam
@@ -20,9 +20,13 @@ Use a regular webcam to drive your 3D avatar and start streaming. MYLG is a free
 
 Start your virtual streaming journey for free—with just one webcam.
 
-[1.4.7 游戏同开](https://github.com/JACKjack403/MYLG/releases/tag/v1.4.7) · [1.4.6 原生面捕](https://github.com/JACKjack403/MYLG/releases/tag/v1.4.6) · [1.4.5 托盘模式](https://github.com/JACKjack403/MYLG/releases/tag/v1.4.5)
+[1.4.8 贴边绿幕](https://github.com/JACKjack403/MYLG/releases/tag/v1.4.8) · [1.4.7 游戏同开](https://github.com/JACKjack403/MYLG/releases/tag/v1.4.7) · [1.4.6 原生面捕](https://github.com/JACKjack403/MYLG/releases/tag/v1.4.6) · [1.4.5 托盘模式](https://github.com/JACKjack403/MYLG/releases/tag/v1.4.5)
 
-**和大型游戏一起运行**　用启动器开播后，最小化到托盘即可。1.4.7 会精简镜头外的服装网格，暂停隐藏面板的状态更新，并尝试降低角色与面捕进程的调度优先级。原有画质、输出帧率、摄像头和 OBS 场景可以继续使用。若高负载下角色动作不稳，请退出托盘，再用 [Start-Standard.cmd](MYLG/Start-Standard.cmd) 关闭这次的调度调整。[画面对比、并发测试和已知限制](MYLG/docs/perf-147/README.md)
+**和大型游戏一起运行**　启动角色后，把启动器最小化到托盘。1.4.8 继续精简镜头外的服装网格，限制 D3D11 排队帧数，并调整原生面捕线程的调度。原有画质、帧率和 OBS 场景可以继续用。[画面对比、并发测试与限制](MYLG/docs/perf-148/README.md)
+
+**减少 OBS 采集面积**　先停止角色，在「OBS 输出」选「贴边绿幕」，导入并切换到「MYLG 贴边绿幕」场景集合。重新启动角色，检查 OBS 预览。1080p 档的采集窗口从 1920 × 1080 缩至 952 × 1080，人物高度和内部渲染分辨率保持不变。自建场景请把左右裁切清零，按原中心对齐。切回原尺寸时请同时切回原场景。极限模式保留 400 × 384 特写。
+
+高负载时若角色动作不稳，请先退出托盘，再运行 [Start-Standard.cmd](MYLG/Start-Standard.cmd) 恢复默认调度。要恢复原有渲染路径，可用 [Start-Original.cmd](MYLG/Start-Original.cmd)。
 
 使用 `MYLG Launcher.exe` 启动。最小化后，托盘管理角色和面捕，图形界面释放内存。单击托盘图标或再次启动程序即可恢复界面。若想保留传统任务栏窗口，完全退出后双击 [Start-NoTray.cmd](MYLG/Start-NoTray.cmd)。
 
@@ -32,7 +36,7 @@ Start your virtual streaming journey for free—with just one webcam.
 
 - **先看效果**　关闭面捕，点「仅启动角色」。主页用 15 张预渲染帧表现眨眼和呼吸，切到其他窗口时暂停待机动画。
 - **让角色跟着你动**　开启面捕并校准。MediaPipe 在本机处理摄像头画面，Unity 根据头部转动估算上身动作。
-- **接入直播**　在「OBS 输出」中选择「导入 OBS 场景集合」，切换到 MYLG 场景集合并检查取景。已有同名集合会保留原设置。
+- **接入直播**　在「OBS 输出」中选择「导入 OBS 场景集合」，切换到与绿幕尺寸对应的场景集合并检查取景。已有同名集合会保留原设置。
 
 ## 从源码运行
 

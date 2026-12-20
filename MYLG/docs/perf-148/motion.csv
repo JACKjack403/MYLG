@@ -1,0 +1,7 @@
+Round,Variant,Frames,QuietTransitions,LongestRun,EndFrame
+1,reference,965,121,1,9
+1,tight,965,125,12,381
+2,tight,967,79,1,59
+2,reference,966,132,11,838
+3,reference,967,146,2,167
+3,tight,966,79,1,4

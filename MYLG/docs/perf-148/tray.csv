@@ -1,0 +1,7 @@
+Round,Version,Mode,Hz,GameRun,Seconds,PlayerPriority,CapturePriority,RenderPriority,PlayerCPUmsSec,CaptureCPUmsSec,LauncherCPUmsSec,TotalCPUmsSec,TotalCPUPercent,TotalWSMiB,TotalPrivateMiB,TrayTimerTicks,FPS
+1,147,quality,60,2,14.028,BelowNormal,BelowNormal,1,168.186,741.801,0,909.987,5.687,284.48,406.32,0,59.94
+1,148,quality,60,3,14.027,BelowNormal,BelowNormal,1,161.52,712.914,0,874.434,5.465,291.05,410.2,0,59.978
+2,148,quality,60,4,14.032,BelowNormal,BelowNormal,1,162.573,762.759,1.114,926.446,5.79,281.44,404.16,0,59.972
+2,147,quality,60,5,14.023,BelowNormal,BelowNormal,1,174.941,705.333,0,880.274,5.502,277.86,398.16,0,59.98
+3,147,quality,60,6,14.032,BelowNormal,BelowNormal,1,165.912,717.095,0,883.007,5.519,278.62,399.63,0,59.964
+3,148,quality,60,7,14.021,BelowNormal,BelowNormal,1,171.615,728.805,0,900.42,5.628,276.74,399.69,0,59.894
