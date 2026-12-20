@@ -17,16 +17,16 @@ namespace OCLive
         }
 
         // Add an independent collection. Never edit profiles, scenes or stream settings.
-        public static string Collection(bool narrow,bool extreme=false)
+        public static string Collection(bool narrow,bool extreme=false,bool tight=false)
         {
-            return extreme ? "MYLG 极限" : narrow ? "MYLG 窄绿幕" : "MYLG";
+            return extreme ? "MYLG 极限" : tight ? "MYLG 贴边绿幕" : narrow ? "MYLG 窄绿幕" : "MYLG";
         }
 
-        public static bool Install(string root,bool narrow=false,bool extreme=false)
+        public static bool Install(string root,bool narrow=false,bool extreme=false,bool tight=false)
         {
             var dir = Path.Combine(root, "basic", "scenes");
             Directory.CreateDirectory(dir);
-            string filename=extreme ? "MYLG-Extreme.json" : narrow ? "MYLG-Narrow.json" : "MYLG-Modes.json";
+            string filename=extreme ? "MYLG-Extreme.json" : tight ? "MYLG-Tight.json" : narrow ? "MYLG-Narrow.json" : "MYLG-Modes.json";
             var target = Path.Combine(dir, filename);
             var serializer = new JavaScriptSerializer();
             foreach (string path in Directory.GetFiles(dir, "*.json"))
@@ -34,7 +34,7 @@ namespace OCLive
                 try
                 {
                     var scene = serializer.Deserialize<Header>(File.ReadAllText(path));
-                    if (scene != null && scene.name == Collection(narrow,extreme)) return false;
+                    if (scene != null && scene.name == Collection(narrow,extreme,tight)) return false;
                 }
                 catch (ArgumentException) { }
                 catch (InvalidOperationException) { }
@@ -48,8 +48,8 @@ namespace OCLive
             dynamic data = serializer.DeserializeObject(Program.Resource("obs"));
             data["resolution"] = new {x=w,y=h};
             var item = data["sources"][1]["settings"]["items"][0];
-            data["name"]=Collection(narrow,extreme);
-            if (narrow || extreme) {
+            data["name"]=Collection(narrow,extreme,tight);
+            if (narrow || tight || extreme) {
                 item["crop_left"]=0;
                 item["crop_right"]=0;
             }

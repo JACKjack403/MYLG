@@ -274,7 +274,7 @@ namespace OCLive
                     throw new Exception("Restore outside the work area");
                 selectedKey=testDevice;
                 SelectMode(2);
-                narrow=true;
+                green=GreenSize.Tight;
                 Get<CheckBox>("Camera").IsChecked=true;
                 StartPlayer(Path.Combine(root,@"Build\Windows\MYLG.exe"));
                 File.WriteAllText("actor",player.Id.ToString());
@@ -296,7 +296,7 @@ namespace OCLive
             }
             CheckRoute();
             if (player.Id.ToString()!=File.ReadAllText("actor") || tracker.Id.ToString()!=File.ReadAllText("tracking") ||
-                index!=2 || !CameraOn || !narrow || !screenReady || selectedKey!=testDevice) throw new Exception("Restore failed");
+                index!=2 || !CameraOn || green!=GreenSize.Tight || !screenReady || selectedKey!=testDevice) throw new Exception("Restore failed");
             var timer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(80) };
             if (n==2)
             {

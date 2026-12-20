@@ -67,8 +67,8 @@ namespace OCLive
                 case "05  七道罗纹门襟  L":
                 case "05  七道罗纹门襟  R":
                 case "06  落肩袖  L":
-                case "06  落肩袖  R": pack=true; break;
-                case "02  珍珠白圆领内搭":
+                case "06  落肩袖  R":
+                case "02  珍珠白圆领内搭": pack=true; break;
                 case "01  蓝皮肩带":
                 case "02  肩带深色包边":
                 case "03  皮革压线":

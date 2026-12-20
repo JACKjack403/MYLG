@@ -67,7 +67,7 @@ namespace OCLive
         public static void Attach(Camera source, PerformanceMode mode, bool compact)
         {
             int height=mode.Height;
-            int width=mode==PerformanceMode.Extreme ? mode.Width*2 : 4*Mathf.CeilToInt(height*.44f);
+            int width=mode.PortraitWidth*2;
             // The built-in portrait is centred at z=0, viewed from z=-2.
             // With a 74 cm depth range D16 resolves about 11 microns. Keep
             // the full range for custom cameras and the offline stage export.
@@ -83,7 +83,14 @@ namespace OCLive
             if (!target.Create()) { Destroy(target); return; }
             var display=new GameObject("Portrait Resolve").AddComponent<Camera>();
             display.depth=source.depth+1;
-            display.cullingMask=0;
+            display.cullingMask=display.eventMask=0;
+            display.useOcclusionCulling=false;
+            if (compact)
+            {
+                // The avatar stage has no input colliders or baked occluders.
+                source.eventMask=0;
+                source.useOcclusionCulling=false;
+            }
             display.clearFlags=CameraClearFlags.Nothing;
             display.allowHDR=display.allowMSAA=false;
             var resolve=display.gameObject.AddComponent<PortraitOutput>();
@@ -112,7 +119,7 @@ namespace OCLive
             }
             resolve.present=new CommandBuffer { name="MYLG portrait resolve" };
             display.AddCommandBuffer(CameraEvent.AfterEverything,resolve.present);
-            Debug.Log($"MYLG 1.4.5 portrait={width}x{target.height} resolve={(resolve.material ? "center" : "full")} depth={target.depth}");
+            Debug.Log($"MYLG 1.4.8 portrait={width}x{target.height} resolve={(resolve.material ? "center" : "full")} depth={target.depth}");
             if (Array.IndexOf(Environment.GetCommandLineArgs(),"--verify-window")>=0)
                 resolve.StartCoroutine(resolve.VerifyWindow());
         }
@@ -187,19 +194,20 @@ namespace OCLive
             }
             int left=(width-center)/2;
             cmd.SetRenderTarget(target);
-            cmd.ClearRenderTarget(false,true,Color.green);
+            // Pass 0 overwrites every pixel when there are no margins.
+            if (left!=0) cmd.ClearRenderTarget(false,true,Color.green);
             var parameters=new MaterialPropertyBlock();
             parameters.SetVector(Window,new Vector4(width,height,left,center));
             // On D3D a procedural triangle bypasses Unity's target-dependent
             // projection flip. Keep screen and texture resolves aligned.
             parameters.SetFloat("_ScreenTarget",screen ? 1 : 0);
-            cmd.SetViewport(new Rect(left,0,center,height));
+            if (left!=0) cmd.SetViewport(new Rect(left,0,center,height));
             cmd.DrawProcedural(Matrix4x4.identity,material,0,MeshTopology.Triangles,3,1,parameters);
+            if (left==0) return;
             cmd.SetViewport(new Rect(0,0,width,height));
             // Keep Clamp even when extreme movement or a custom background
             // touches either edge. The common green rows emit no fragments.
-            if (left!=0)
-                cmd.DrawProcedural(Matrix4x4.identity,material,1,MeshTopology.Triangles,12*height,1,parameters);
+            cmd.DrawProcedural(Matrix4x4.identity,material,1,MeshTopology.Triangles,12*height,1,parameters);
         }
 
         void OnPreCull()

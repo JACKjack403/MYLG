@@ -31,7 +31,7 @@ $probe=@'
                     if (mesh!=originalMeshes[i]) packed++;
                     if (mesh && mesh.GetIndexCount(0)!=counts[i]) trimmed++;
                 }
-                if (packed!=(n==50?0:6) || trimmed!=(n==50?0:14))
+                if (packed!=(n==50?0:7) || trimmed!=(n==50?0:14))
                     throw new InvalidOperationException($"Unexpected garment state {n} {packed} {trimmed}");
                 Debug.Log($"PASS garment {n} replacements={packed} changed={trimmed}");
             };

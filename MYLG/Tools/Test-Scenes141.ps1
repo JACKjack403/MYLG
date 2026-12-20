@@ -6,7 +6,7 @@ $live=Split-Path $PSScriptRoot
 $exe=if($Stage){'MYLG Launcher.next.exe'}else{'MYLG Launcher.exe'}
 Add-Type -AssemblyName PresentationFramework
 $asm=[Reflection.Assembly]::LoadFile((Resolve-Path -LiteralPath (Join-Path $live $exe)).Path)
-if ($asm.GetName().Version -ne [Version]'1.4.7.0'){throw 'Build the 1.4.7 launcher first'}
+if ($asm.GetName().Version -ne [Version]'1.4.8.0'){throw 'Build the 1.4.8 launcher first'}
 $scene=$asm.GetType('OCLive.ObsScene')
 $program=$asm.GetType('OCLive.Program')
 $modes=$asm.GetType('OCLive.PerformanceMode')
@@ -43,6 +43,8 @@ function Test-SceneGeometry([string]$Dir,[int]$Width,[int]$Height) {
     if(!$scene::Install($Dir,$true)){throw 'Narrow scene export failed'}
     $narrow="$Dir/basic/scenes/MYLG-Narrow.json"
     $narrowJson=[IO.File]::ReadAllText($narrow)
+    if(!$scene::Install($Dir,$false,$false,$true) -or $scene::Install($Dir,$false,$false,$true)){throw 'Tight scene export failed'}
+    $tight=[IO.File]::ReadAllText("$Dir/basic/scenes/MYLG-Tight.json")|ConvertFrom-Json
     if(!$scene::Install($Dir,$false,$true)){throw 'Extreme scene export failed'}
     $closeup="$Dir/basic/scenes/MYLG-Extreme.json"
     $closeupJson=[IO.File]::ReadAllText($closeup)
@@ -57,7 +59,9 @@ function Test-SceneGeometry([string]$Dir,[int]$Width,[int]$Height) {
     if ($a.name -ne 'MYLG' -or $b.name -eq $a.name -or $c.name -ne $expectName -or $b.name -eq $c.name){
         throw 'Incorrect collection names'
     }
-    foreach($collection in $a,$b,$c){
+    if ($tight.name -in $a.name,$b.name,$c.name -or
+        ($tight.sources|ConvertTo-Json -Depth 20 -Compress) -cne ($b.sources|ConvertTo-Json -Depth 20 -Compress)){throw 'Unexpected tight scene layout'}
+    foreach($collection in $a,$b,$c,$tight){
         if($collection.resolution.x -ne $Width -or $collection.resolution.y -ne $Height){throw 'Unexpected canvas'}
         if (($collection.sources[0]|ConvertTo-Json -Depth 20 -Compress) -cne ($a.sources[0]|ConvertTo-Json -Depth 20 -Compress)){
             throw 'Window or filters changed'
@@ -80,7 +84,7 @@ function Test-SceneGeometry([string]$Dir,[int]$Width,[int]$Height) {
     $scale=[math]::Min(1.0,[math]::Min($Width/$ew,$Height/$eh))
     if ($k.bounds_type -ne 2 -or $k.align -ne 5 -or $k.bounds.x -ne $ew*$scale -or $k.bounds.y -ne $eh*$scale -or
         $k.pos.x -ne ($Width-$k.bounds.x)/2 -or $k.pos.y -ne $Height-$k.bounds.y) {throw 'Incorrect extreme framing'}
-    "PASS $Width x $($Height): three independent scenes, original filters, no extreme crop, centered $($k.bounds.x) x $($k.bounds.y)"
+    "PASS $Width x $($Height): four independent scenes, original filters, no extreme crop, centered $($k.bounds.x) x $($k.bounds.y)"
 }
 try {
     Test-SceneGeometry "$root/full" 2560 1440
@@ -134,8 +138,15 @@ try {
         $select.Invoke($ui,@([int]$mode))
         Invoke-LauncherButton $win.FindName('Obs')
         if($mode -eq 2){
-            foreach($i in 0,1){
+            foreach($i in 0,2,1){
                 Invoke-LauncherButton $rows[$i]
+                if ($i -eq 2) {
+                    $save.Invoke($ui,@($file))
+                    $tightUI=New-ReviewLauncher
+                    $load.Invoke($tightUI,@($file))
+                    if ($arguments.Invoke($tightUI,$null) -notmatch '-screen-width 476 -screen-height 540 .* --tight'){throw 'Tight preference lost'}
+                }
+                $save.Invoke($ui,@($file))
                 if($rows[$rows.Count-1].Name -ne 'ImportObs'){throw 'Missing import action'}
                 Invoke-LauncherButton $rows[$rows.Count-1]
             }
@@ -145,11 +156,11 @@ try {
         }
         Invoke-LauncherButton $win.FindName('Dismiss')
     }
-    foreach($fileName in 'MYLG-Modes','MYLG-Narrow','MYLG-Extreme'){
+    foreach($fileName in 'MYLG-Modes','MYLG-Narrow','MYLG-Tight','MYLG-Extreme'){
         $jsonPath=Join-Path $live "diagnostics/v143/test-obs/basic/scenes/$fileName.json"
         if(!(Test-Path -LiteralPath $jsonPath)){throw "No export for $fileName"}
     }
-    'PASS all three imports through the launcher using isolated OBS settings'
+    'PASS all four imports through the launcher using isolated OBS settings'
     $a[3]=20
     $b[3]=60
     $save.Invoke($ui,@($file))

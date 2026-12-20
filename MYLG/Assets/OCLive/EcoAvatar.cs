@@ -79,6 +79,9 @@ namespace OCLive
                 Screen.SetResolution(width, mode.Height, FullScreenMode.Windowed);
                 Application.runInBackground = true;
                 QualitySettings.vSyncCount = 0;
+                // Bound outstanding work when a busy foreground renderer stalls Present.
+                if (!original && SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Direct3D11)
+                    QualitySettings.maxQueuedFrames=1;
                 Application.targetFrameRate = mode.OutputFps(args);
                 Debug.Log($"OC mode={mode.Id} size={width}x{mode.Height} target={Application.targetFrameRate}");
                 QualitySettings.shadows = ShadowQuality.Disable;

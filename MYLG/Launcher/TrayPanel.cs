@@ -94,7 +94,7 @@ namespace OCLive
         string Snapshot()
         {
             var rect=win.RestoreBounds;
-            return TrayPanel.Pack(String.Join("|",index,rates[index],outputs[index],narrow,CameraOn,
+            return TrayPanel.Pack(String.Join("|",index,rates[index],outputs[index],green,CameraOn,
                 TrayPanel.Pack(selectedKey ?? ""),large,(int)rect.Left,(int)rect.Top,stage,animate,
                 new string(motionOn.Select(v=>v ? '1' : '0').ToArray()),mouthLevel));
         }
@@ -130,7 +130,7 @@ namespace OCLive
             index=int.Parse(data[0]);
             rates[index]=int.Parse(data[1]);
             outputs[index]=int.Parse(data[2]);
-            narrow=bool.Parse(data[3]);
+            green=(GreenSize)Enum.Parse(typeof(GreenSize),data[3]);
             Get<CheckBox>("Camera").IsChecked=bool.Parse(data[4]);
             selectedKey=data[5].Length==0 ? null : Encoding.UTF8.GetString(Convert.FromBase64String(data[5]));
             ScanCameras();

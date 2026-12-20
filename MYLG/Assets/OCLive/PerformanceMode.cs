@@ -23,6 +23,10 @@ namespace OCLive
         }
 
         // Only the green margins change. Never resize the camera's portrait texture.
+        // Exactly half the 2x render target. Integer ceiling avoids a
+        // launcher/player rounding mismatch at non-integral widths.
+        public int PortraitWidth { get { return this==Extreme ? Width : 2*((Height*44+99)/100); } }
+
         public int WindowWidth(bool narrow)
         {
             return !narrow || this==Extreme ? Width : Height==1080 ? 992 : Height==720 ? 672 : 512;
@@ -30,7 +34,9 @@ namespace OCLive
 
         public int WindowWidth(string[] args)
         {
-            return WindowWidth(Array.IndexOf(args,"--narrow")>=0 && Array.IndexOf(args,"--native-540")<0);
+            if (Array.IndexOf(args,"--native-540")>=0) return Width;
+            if (Array.IndexOf(args,"--tight")>=0) return PortraitWidth;
+            return WindowWidth(Array.IndexOf(args,"--narrow")>=0);
         }
 
         public int OutputFps(string[] args)

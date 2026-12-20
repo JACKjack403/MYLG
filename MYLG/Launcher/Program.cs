@@ -19,7 +19,7 @@ using FilePath = System.IO.Path;
 
 [assembly: AssemblyTitle("MYLG Launcher")]
 [assembly: AssemblyProduct("MYLG")]
-[assembly: AssemblyVersion("1.4.7.0")]
+[assembly: AssemblyVersion("1.4.8.0")]
 [assembly: AssemblyDescription("Make You Live Again")]
 
 namespace OCLive
@@ -39,15 +39,18 @@ namespace OCLive
         readonly bool[] motionOn = {true,true,true,true,true,true,true,true,true,true,true,true};
         string MotionPath { get { return FilePath.ChangeExtension(settings,"motion"); } }
         int index=1;
-        bool narrow;
+        enum GreenSize { Standard, Narrow, Tight }
+        GreenSize green;
         string selectedKey;
         List<CameraDevice> cameras;
         CameraDevice camera;
         PerformanceMode Mode { get { return PerformanceMode.All[index]; } }
         static readonly int extremeIndex=Array.IndexOf(PerformanceMode.All,PerformanceMode.Extreme);
         bool Extreme { get { return Mode==PerformanceMode.Extreme; } }
-        bool UseNarrow { get { return !Extreme && narrow; } }
-        string CollectionName { get { return ObsScene.Collection(UseNarrow,Extreme); } }
+        bool UseNarrow { get { return !Extreme && green==GreenSize.Narrow; } }
+        bool UseTight { get { return !Extreme && green==GreenSize.Tight; } }
+        int GreenWidth(GreenSize size) { return size==GreenSize.Tight ? Mode.PortraitWidth : Mode.WindowWidth(size==GreenSize.Narrow); }
+        string CollectionName { get { return ObsScene.Collection(UseNarrow,Extreme,UseTight); } }
         Process player, tracker;
         CaptureKind captureKind;
         GreenScreen greenScreen;
@@ -86,7 +89,7 @@ namespace OCLive
         }
 
         // Keep all three legacy files readable by older launchers. In particular
-        // the saved narrow flag always belongs to the previous full-portrait mode.
+        // the saved green size always belongs to the previous full-portrait mode.
         void WritePreferences(string path)
         {
             Directory.CreateDirectory(FilePath.GetDirectoryName(path));
@@ -96,7 +99,8 @@ namespace OCLive
                 Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(selectedKey)),rates[0],legacyEcoRate));
             File.WriteAllText(FilePath.ChangeExtension(path,"fps"),FrameSettings());
             string source=FilePath.ChangeExtension(path,"source14");
-            if (!Extreme && (narrow || File.Exists(source))) File.WriteAllText(source,narrow ? "narrow" : "standard");
+            if (!Extreme && (green!=GreenSize.Standard || File.Exists(source)))
+                File.WriteAllText(source,green.ToString().ToLowerInvariant());
             string extra=FilePath.ChangeExtension(path,"extreme141");
             if (Extreme || File.Exists(extra))
                 File.WriteAllText(extra,String.Join(",",Extreme ? "extreme" : "classic",rates[extremeIndex],outputs[extremeIndex]));
@@ -125,7 +129,8 @@ namespace OCLive
             string frames=FilePath.ChangeExtension(path,"fps");
             if (File.Exists(frames)) RestoreFrames(File.ReadAllText(frames));
             string source=FilePath.ChangeExtension(path,"source14");
-            narrow=File.Exists(source) && File.ReadAllText(source)=="narrow";
+            string size=File.Exists(source) ? File.ReadAllText(source) : "";
+            green=size=="tight" ? GreenSize.Tight : size=="narrow" ? GreenSize.Narrow : GreenSize.Standard;
             string extra=FilePath.ChangeExtension(path,"extreme141");
             if (!File.Exists(extra)) return;
             var fields=File.ReadAllText(extra).Split(',');
@@ -199,7 +204,7 @@ namespace OCLive
                 FilePath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"obs-studio");
             try
             {
-                bool added=ObsScene.Install(folder,UseNarrow,Extreme);
+                bool added=ObsScene.Install(folder,UseNarrow,Extreme,UseTight);
                 string name=CollectionName;
                 string message = added ? "已添加独立场景集合「"+name+"」，包含角色窗口采集和绿幕抠像。" :
                     "已有「"+name+"」场景集合，已保留你的设置。";
@@ -208,7 +213,7 @@ namespace OCLive
                     message+="\n\n请在本次使用结束后重新打开 OBS，让它读取场景。";
                 message+="\n\n在 OBS 的「场景集合」中选择「"+name+"」。游戏画面可以放在角色下方。";
                 if (Extreme) message+="\n\n极限模式使用固定头颈特写，请保持四边裁切为 0。切回其他模式后请选择对应的原场景集合。";
-                else if (UseNarrow) message+="\n\n窄绿幕请保持左右裁切为 0。切回标准绿幕后请使用原场景集合。";
+                else if (UseNarrow || UseTight) message+="\n\n请保持左右裁切为 0。切回标准绿幕后请使用原场景集合。";
                 MessageBox.Show(win,message,"导入 OBS",MessageBoxButton.OK,MessageBoxImage.Information);
             }
             catch (Exception e) { if(review) throw; MessageBox.Show(win,e.Message,"无法导入 OBS"); }
@@ -236,7 +241,7 @@ namespace OCLive
         }
         string PlayerArgs()
         {
-            string args="--mode "+Mode.Id+" --output-fps "+outputs[index]+" -screen-fullscreen 0 -screen-width "+Mode.WindowWidth(UseNarrow)+" -screen-height "+Mode.Height+" --capture-feedback"+(UseNarrow ? " --narrow" : "");
+            string args="--mode "+Mode.Id+" --output-fps "+outputs[index]+" -screen-fullscreen 0 -screen-width "+GreenWidth(green)+" -screen-height "+Mode.Height+" --capture-feedback"+(UseTight ? " --tight" : UseNarrow ? " --narrow" : "");
             // This small portrait scene fits on a single graphics thread. Keep
             // Unity's automatic device selection available for driver issues.
             if (Environment.GetEnvironmentVariable("MYLG_ORIGINAL_RENDER")=="1")
@@ -685,21 +690,21 @@ namespace OCLive
             string defaults=FrameSettings();
             int original=index;
             int fineRate=rates[0], extremeRate=rates[extremeIndex], extremeOutput=outputs[extremeIndex];
-            bool source=narrow;
+            var source=green;
             for(index=0;index<PerformanceMode.All.Length;index++)
             {
-                foreach(bool compact in new[]{false,true})
+                foreach(GreenSize size in Enum.GetValues(typeof(GreenSize)))
                 {
-                    narrow=compact;
+                    green=size;
                     var tokens=PlayerArgs().Split(' ');
-                    if (Mode.WindowWidth(tokens)!=Mode.WindowWidth(narrow) ||
-                        tokens[Array.IndexOf(tokens,"-screen-width")+1]!=Mode.WindowWidth(narrow).ToString() ||
+                    if (Mode.WindowWidth(tokens)!=GreenWidth(size) ||
+                        tokens[Array.IndexOf(tokens,"-screen-width")+1]!=GreenWidth(size).ToString() ||
                         tokens[Array.IndexOf(tokens,"-screen-height")+1]!=Mode.Height.ToString() ||
-                        tokens.Contains("--narrow")!=(compact && !Extreme))
+                        tokens.Contains("--narrow")!=UseNarrow || tokens.Contains("--tight")!=UseTight)
                         throw new InvalidOperationException("Incorrect OBS width");
                 }
             }
-            narrow=source;
+            green=source;
             using (var stub=Process.GetCurrentProcess())
             {
                 player=stub; // CaptureArgs only needs the process ID. No camera is opened.

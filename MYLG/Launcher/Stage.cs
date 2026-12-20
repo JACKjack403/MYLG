@@ -262,11 +262,12 @@ sealed partial class Program
     {
         Highlight(3);
         if (Extreme) Note("极限模式 · 400 × 384 固定特写");
-        else foreach(bool compact in new[]{false,true}){
-            Option(compact ? "窄绿幕" : "标准绿幕",Mode.WindowWidth(compact)+" × "+Mode.Height,narrow==compact,
+        else foreach(GreenSize size in Enum.GetValues(typeof(GreenSize))){
+            string name=size==GreenSize.Tight ? "贴边绿幕" : size==GreenSize.Narrow ? "窄绿幕" : "标准绿幕";
+            Option(name,GreenWidth(size)+" × "+Mode.Height,green==size,
                 delegate {
                     if(player==null){
-                        narrow=compact;
+                        green=size;
                         Save();
                         UpdateSettings();
                         Menu("Obs",tabs[3]);
@@ -274,7 +275,7 @@ sealed partial class Program
                 },player==null);
         }
         if(player!=null && !Extreme)Note("停止角色后可更换绿幕尺寸。");
-        Note("场景集合   "+CollectionName+"\n保留 OBS 中已有的场景和设置。");
+        Note("场景集合   "+CollectionName+"\n"+(UseTight ? "保留角色细节，左右裁切设为 0。" : "保留 OBS 中已有的场景和设置。"));
         ActionButton("导入 OBS 场景集合",ShowObs).Name="ImportObs";
     }
 
