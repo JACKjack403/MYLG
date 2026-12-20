@@ -1,4 +1,4 @@
-"""Check 1.4.6 against 1.4.5, or use --v147 to check 1.4.7 against 1.4.6.
+"""Check 1.4.6 against 1.4.5, or compare a newer version to its predecessor.
 
 Run on disposable release copies before launching any player in them.
 The check is read-only apart from a temporary, deliberately invalid sender
@@ -22,7 +22,7 @@ def manifest(directory):
             if f.is_file() and '__pycache__' not in f.parts}
 
 
-def run(base, candidate, v147=False):
+def run(base, candidate, v147=False, v148=False):
     if base == candidate or not __debug__:
         raise ValueError('Use separate release folders and enable assertions')
     root = Path(__file__).resolve().parents[1]
@@ -30,7 +30,7 @@ def run(base, candidate, v147=False):
         expected = manifest(base/folder)
         result = manifest(candidate/folder)
         assert expected
-        if v147 and folder=='Build/Windows':
+        if (v147 or v148) and folder=='Build/Windows':
             script = Path('MYLG_Data/Managed/Assembly-CSharp.dll')
             assert expected.pop(script) != result[script]
             assert result.pop(script) == sha(root/folder/script)
@@ -47,9 +47,12 @@ def run(base, candidate, v147=False):
     for f in ['MYLG Launcher.exe','Tools/MYLG Capture.exe','Tools/NativeNotices.txt',
               'Start-Capture.cmd','Start-Python.cmd','Start-NoTray.cmd']:
         assert sha(root/f)==sha(candidate/f), f
-    if v147:
+    if v147 or v148:
         assert sha(root/'Start-Standard.cmd')==sha(candidate/'Start-Standard.cmd')
-        assert '1.4.7' in (candidate/'README.txt').read_text(encoding='utf-8-sig')
+        if v148:
+            for f in ['Tools/MYLG Capture.exe','MYLG Launcher.exe']:
+                assert sha(candidate/f)!=sha(base/f), f
+        assert ('1.4.8' if v148 else '1.4.7') in (candidate/'README.txt').read_text(encoding='utf-8-sig')
     print('PASS unchanged model and settings. Python, sender and launcher match build.')
     exe = candidate/'Tools/MYLG Capture.exe'
     dll = Path('.venv/Scripts/Lib/site-packages/mediapipe/tasks/c/libmediapipe.dll')
@@ -84,6 +87,8 @@ if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reference',type=Path)
     parser.add_argument('candidate',type=Path)
-    parser.add_argument('--v147',action='store_true')
+    versions = parser.add_mutually_exclusive_group()
+    versions.add_argument('--v147',action='store_true')
+    versions.add_argument('--v148',action='store_true')
     args = parser.parse_args()
-    run(args.reference.resolve(),args.candidate.resolve(),args.v147)
+    run(args.reference.resolve(),args.candidate.resolve(),args.v147,args.v148)
