@@ -1,10 +1,30 @@
 # MYLG VTuber Studio ｜ 一颗摄像头，让你的虚拟角色开播
 
-用普通摄像头驱动 3D 角色，再把画面送进 OBS。MYLG 1.4.7 面向 Windows 直播，随项目提供示例角色、Blender 源文件和 Unity 工程。
+## 免费开源的 VTuber 直播工具
+
+只需要一台普通摄像头，就能驱动 3D 角色进行直播。MYLG 是一个免费使用、源码公开的 Windows VTuber Studio，支持面部捕捉、表情识别、动作跟随和 OBS 直播输出。无需订阅、无需付费授权，也不需要昂贵的专业设备。
+
+## Free and Open VTuber Streaming Tool
+
+Use a regular webcam to drive your 3D avatar and start streaming. MYLG is a free-to-use Windows VTuber Studio with publicly available source code. It supports face tracking, expression recognition, body motion following, and OBS streaming output—no subscription, paid license, or expensive professional equipment required.
+
+**免费下载 / Free Download:** [下载最新版本 MYLG 1.4.7 / Download the latest MYLG 1.4.7](https://github.com/JACKjack403/MYLG/releases/latest)
+
+- 完全免费使用 / Free to use
+- 普通摄像头即可面捕 / Face tracking with a regular webcam
+- 支持 OBS 直播和录制 / OBS streaming and recording support
+- 多种性能模式，适合不同电脑 / Multiple performance modes for different PCs
+- 适合直播、视频制作和个人虚拟形象展示 / Made for streaming, video creation, and virtual avatar presentation
+
+用一台摄像头，免费开启你的虚拟直播。
+
+Start your virtual streaming journey for free—with just one webcam.
+
+[1.4.7 游戏同开](https://github.com/JACKjack403/MYLG/releases/tag/v1.4.7) · [1.4.6 原生面捕](https://github.com/JACKjack403/MYLG/releases/tag/v1.4.6) · [1.4.5 托盘模式](https://github.com/JACKjack403/MYLG/releases/tag/v1.4.5)
 
 **和大型游戏一起运行**　用启动器开播后，最小化到托盘即可。1.4.7 会精简镜头外的服装网格，暂停隐藏面板的状态更新，并尝试降低角色与面捕进程的调度优先级。原有画质、输出帧率、摄像头和 OBS 场景可以继续使用。若高负载下角色动作不稳，请退出托盘，再用 [Start-Standard.cmd](MYLG/Start-Standard.cmd) 关闭这次的调度调整。[画面对比、并发测试和已知限制](MYLG/docs/perf-147/README.md)
 
-使用 [MYLG Launcher.exe](MYLG/MYLG%20Launcher.exe) 启动。最小化后，托盘管理角色和面捕，图形界面释放内存。单击托盘图标或再次启动程序即可恢复界面。若想保留传统任务栏窗口，完全退出后双击 [Start-NoTray.cmd](MYLG/Start-NoTray.cmd)。
+使用 `MYLG Launcher.exe` 启动。最小化后，托盘管理角色和面捕，图形界面释放内存。单击托盘图标或再次启动程序即可恢复界面。若想保留传统任务栏窗口，完全退出后双击 [Start-NoTray.cmd](MYLG/Start-NoTray.cmd)。
 
 面捕优先使用 C++，保留 1.4.5 的模型、表情映射和校准文件。启动器会在原生面捕不可用时尝试 Python。查看面捕状态栏或托盘提示可以确认当前路径。要手动选回 Python，请退出托盘后双击 [Start-Python.cmd](MYLG/Start-Python.cmd)。[查看 1.4.6 原生面捕记录](MYLG/docs/native-146.md)
 
