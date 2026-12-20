@@ -85,6 +85,7 @@ namespace OCLive
                 baseVelocity=speed;
                 int n=Mathf.CeilToInt(dt*120);
                 float h=dt/n;
+                var inverseTilt=Quaternion.Inverse(tilt);
                 for (int i=0;i<n;i++)
                 {
                     rate += (Vector3.ProjectOnPlane(acceleration,Direction)/Length-rate*8.6f)*h;
@@ -95,7 +96,7 @@ namespace OCLive
                         new Vector3(next.x,0,next.z).normalized*.49688f+Vector3.down*.86782f;
                     // The stud is on +X. Stop the diamond before it swings
                     // through the cheek, even if the tracked head is tilted.
-                    Vector3 local=Quaternion.Inverse(tilt)*Direction;
+                    Vector3 local=inverseTilt*Direction;
                     if (local.x < -.39f)
                     {
                         local.x=0;
@@ -155,7 +156,7 @@ namespace OCLive
                 side=Mathf.Sign(point.x-head.position.x);
             }
 
-            public float Apply(Transform head, Quaternion tilt, float dt,
+            public float Apply(Transform head, Quaternion tilt, Quaternion inverseTilt, Vector3 gravity, float dt,
                                in Matrix4x4 toChest, in Matrix4x4 toWorld, Quaternion relativeTilt,float breeze,
                                bool motionReview)
             {
@@ -163,19 +164,20 @@ namespace OCLive
                 // tracked head or the animated upstream part of a long curl.
                 bone.SetLocalPositionAndRotation(localPosition,rest);
                 Vector3 anchor = bone.TransformPoint(localPoint);
-                Vector3 lever = anchor-bone.position;
-                Vector3 bias = (Vector3.down - tilt*Vector3.down)*pull;
+                Vector3 pivot=bone.position;
+                Vector3 lever = anchor-pivot;
+                Vector3 bias = gravity*pull;
                 if (breeze!=0) bias+=tilt*new Vector3(breeze,.13f*breeze,0);
                 Vector3 delta = spring.Step(anchor,bias,dt,omega,damping,inertia,limit);
                 if (freeTip)
                 {
                     // The painted falloff bends the free end. Let a lateral swing
                     // lift it slightly and limit inward travel near the eyes.
-                    var d=Quaternion.Inverse(tilt)*delta;
+                    var d=inverseTilt*delta;
                     d.y=.68f*d.y + d.x*d.x/(2*Mathf.Max(.08f,lever.magnitude));
                     d.z=Mathf.Clamp(.18f*d.z,-.003f,.0012f);
                     Deflection=d;
-                    bone.position+=tilt*d;
+                    bone.position=pivot+tilt*d;
                     if (motionReview) Motion=d.magnitude;
                     return 0;
                 }
@@ -185,16 +187,16 @@ namespace OCLive
                     // fibres tangentially, keeping displacement into the scalp small.
                     Vector3 normal = tilt * (part==Part.Temple ? Vector3.right : Vector3.forward);
                     delta -= normal * (.83f * Vector3.Dot(normal,delta));
-                    bone.position += delta;
+                    bone.position=pivot+delta;
                     return 0;
                 }
-                Vector3 target = bone.position+(lever+delta).normalized*lever.magnitude;
+                Vector3 target = pivot+(lever+delta).normalized*lever.magnitude;
                 Vector3 reference = head.TransformPoint(restPoint);
                 // Shoulder and collar colliders follow the chest. Inertia
                 // and gravity remain in world space, even during a lean.
                 Vector3 safe = toWorld.MultiplyPoint3x4(Constrain(toChest.MultiplyPoint3x4(target),
                     toChest.MultiplyPoint3x4(reference),relativeTilt));
-                bone.rotation = Quaternion.FromToRotation(lever,safe-bone.position)*bone.rotation;
+                bone.rotation = Quaternion.FromToRotation(lever,safe-pivot)*bone.rotation;
                 // The weight gradient blends this contact offset out at the
                 // roots. Only the lower two groups can slide along the shirt.
                 if (part==Part.End || part==Part.Nape || part==Part.Side)
@@ -327,14 +329,17 @@ namespace OCLive
         {
             Quaternion tilt=head.rotation*inverseHeadRest;
             Vector3 forward=Vector3.ProjectOnPlane(tilt*Vector3.forward,Vector3.up);
-            pendant.Hang(stud.position,tilt,dt);
+            var pivot=stud.position;
+            pendant.Hang(pivot,tilt,dt);
             Quaternion heading=Quaternion.LookRotation(forward,Vector3.up);
-            drop.SetPositionAndRotation(stud.position,
+            drop.SetPositionAndRotation(pivot,
                 Quaternion.FromToRotation(Vector3.down,pendant.Direction)*heading*pendantRest);
             if (motionReview) Correction=Ends=Fringe=0;
             var toChest=body.WorldToChest;
             var toWorld=toChest.inverse;
             var relativeTilt=toChest.rotation*tilt;
+            var inverseTilt=Quaternion.Inverse(tilt);
+            var gravity=Vector3.down-tilt*Vector3.down;
             var shade=Vector4.zero;
             clock=(clock+dt)%10000;
             float still=wind && dt>0 ? 1-Mathf.Clamp01(Quaternion.Angle(lastTilt,tilt)/(dt*72f)) : 0;
@@ -355,7 +360,7 @@ namespace OCLive
                         case Strand.EndM: push=still*.00093f*Mathf.Sin(2.06f*clock+.89f); break;
                     }
                 }
-                float correction=joint.Apply(head,tilt,dt,toChest,toWorld,relativeTilt,push,motionReview);
+                float correction=joint.Apply(head,tilt,inverseTilt,gravity,dt,toChest,toWorld,relativeTilt,push,motionReview);
                 if (joint.strand==Strand.FringeCenter) { shade.x=joint.Deflection.x; shade.y=joint.Deflection.y; }
                 else if (joint.strand==Strand.FringeLeft) shade.z=joint.Deflection.x;
                 else if (joint.strand==Strand.FringeBrow) shade.w=joint.Deflection.x;

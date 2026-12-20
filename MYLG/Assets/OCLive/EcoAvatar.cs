@@ -308,6 +308,6 @@ namespace OCLive
             lighting?.Apply(expression.Eyes,motion.Shadow,glints,shadow);
         }
 
-        void OnDestroy() { crop?.Restore(); receiver?.Dispose(); review?.Dispose(); framingReview?.Dispose(); }
+        void OnDestroy() { crop?.Dispose(); receiver?.Dispose(); review?.Dispose(); framingReview?.Dispose(); }
     }
 }
