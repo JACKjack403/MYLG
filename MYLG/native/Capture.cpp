@@ -362,7 +362,7 @@ int wmain(int argc,wchar_t** argv) {
     std::shared_ptr<mylg::Control> ctl;
     try {
         if (argc==2 && std::wstring_view(argv[1])==L"--help") {
-            std::puts("MYLG Capture 1.4.6 [--camera INDEX | --video FILE] [--hz 15|20|30|60] [--port N]\n"
+            std::puts("MYLG Capture 1.4.7 [--camera INDEX | --video FILE] [--hz 15|20|30|60] [--port N]\n"
                       "  [--profile FILE] [--mouth-level 0..8] [--studio] [--no-gaze] [--legacy]\n"
                       "  [--watch-pid PID]... [--stop-on-eof] [--preview-window HWND]\n"
                       "  Replay diagnostics only: [--trace] [--fixed-clock]");

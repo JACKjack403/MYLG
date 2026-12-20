@@ -105,7 +105,8 @@ def copy_python(root, venv):
 def verify_capture(root):
     # Feed both senders a single black frame, never a camera or personal
     # calibration. Keep the clip and any generated caches outside the archive.
-    env = {**os.environ, "MPLCONFIGDIR": str(root.parent / "mpl"), "MPLBACKEND": "Agg"}
+    env = {**os.environ, "MPLCONFIGDIR": str(root.parent / "mpl"), "MPLBACKEND": "Agg",
+           "OPENCV_OPENCL_RUNTIME": "disabled"}
     python = root / PYTHON / "python.exe"
     subprocess.run([python, "-B", "-c", """
 from pathlib import Path
@@ -149,18 +150,21 @@ def main():
         root = Path(temp) / "MYLG"
         copy(args.launcher, root / "MYLG Launcher.exe")
         for name in ("MYLG-Modes.json", "Start-Capture.cmd", "Start-Compact.cmd", "Start-NoTray.cmd",
-                     "Start-Python.cmd", "Tools/MYLG Capture.exe", "Tools/NativeNotices.txt",
+                     "Start-Python.cmd", "Start-Standard.cmd", "Tools/MYLG Capture.exe", "Tools/NativeNotices.txt",
                      "Start-Native540.cmd", "Start-Original.cmd", "requirements.txt", "Tools/capture.py",
                      "Tools/capture_runtime.py", "Tools/capture_compact.py", "Tools/capture_preview.py",
                      "Tools/calibration.py", "Tools/studio.py", "Tools/face_landmarker.task"):
             copy(APP / name, root / name)
         copy_player(root)
         copy_python(root, args.venv)
-        (root / "README.txt").write_text("""MYLG VTuber Studio 1.4.6 · Windows x64
+        (root / "README.txt").write_text("""MYLG VTuber Studio 1.4.7 · Windows x64
 
 完整解压后运行 MYLG Launcher.exe。请保留 .venv、Build 和 Tools 的相对位置。
-运行需要 .NET Framework 4.x。包内包含 C++ 面捕和原版 Python 面捕，两者共用 .venv 中的 MediaPipe 及同一模型。
+运行需要 .NET Framework 4.x。包内包含 C++ 面捕和 Python 面捕，两者共用 .venv 中的 MediaPipe 及同一模型。
 先关闭旧版角色和启动器。关掉「摄像头面捕」可仅启动角色。
+打游戏时可以沿用原画质、面捕频率和 OBS 场景。开启角色后直接最小化启动器。
+启动器会尝试将角色与面捕的 CPU 调度和角色的图形调度降一级，仅影响本次启动的子进程。
+若高负载时角色动画不稳，请退出托盘，双击 Start-Standard.cmd 使用系统默认调度。
 最小化启动器后，界面会退出以节省内存，托盘图标继续管理角色、绿幕和面捕。
 单击任务栏通知区域的 MYLG 图标或再次启动 MYLG Launcher.exe 即可恢复界面。
 请用启动器的「收起绿幕」保持 OBS 采集。右键托盘可显示绿幕或退出 MYLG。
@@ -172,7 +176,7 @@ def main():
 环境变量 MYLG_CAPTURE_BACKEND=python 可强制选择 Python。MYLG_COMPACT_FACE=0 可使用 Python 标准解析。
 通过「OBS 输出」导入对应场景集合。切换到极限模式时也请切换 OBS 场景。
 如需恢复原版 Unity 图形接口选择、全精度和逐帧绘制，请先退出启动器和角色。
-双击 Start-Original.cmd 可使用兼容渲染。完整回退到 1.4.5 请退出托盘并改用原版目录。
+双击 Start-Original.cmd 可使用兼容渲染。完整回退到 1.4.6 请退出托盘并改用原版目录。
 
 本项目为非官方作品。示例角色由《原神》芙宁娜模型修改而来，原角色设计归米哈游所有。
 项目由 JACKjack403 整理。面捕使用 Google MediaPipe Face Landmarker，Python 路径还使用 OpenCV。

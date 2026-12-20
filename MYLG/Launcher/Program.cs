@@ -19,7 +19,7 @@ using FilePath = System.IO.Path;
 
 [assembly: AssemblyTitle("MYLG Launcher")]
 [assembly: AssemblyProduct("MYLG")]
-[assembly: AssemblyVersion("1.4.6.0")]
+[assembly: AssemblyVersion("1.4.7.0")]
 [assembly: AssemblyDescription("Make You Live Again")]
 
 namespace OCLive

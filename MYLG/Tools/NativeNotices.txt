@@ -1,4 +1,4 @@
-MYLG Capture 1.4.6 for Windows x64
+MYLG Capture 1.4.7 for Windows x64
 MediaPipe Tasks 1.4.0 (The MediaPipe Authors) is loaded from the existing wheel.
 See mediapipe-1.4.0.dist-info/licenses/ under the bundled site-packages for its LICENSE and NOTICE.
 The C interface in native/Detector.cpp targets the x64 ABI in that distribution.
