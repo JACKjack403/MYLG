@@ -1,9 +1,9 @@
 ﻿# From the workspace run Tools/Stage-Bench14.ps1 first. Uses only the archived
 # reference and candidate test copies, pre-recorded sample and an isolated desktop.
-# For -Cases 146,147 use the 1.4.6 worktree as -Reference. Samples is elapsed seconds.
+# For -Cases 147,148 use the 1.4.7 worktree as -Reference. Samples is elapsed seconds.
 param([int]$Rounds=4, [int]$Samples=12, [string[]]$Modes=@('quality','balanced','eco'),[switch]$MatchCapture,[switch]$LowRate,
     [scriptblock]$Workload,
-    [ValidateSet('13','original','14','144','145','146','147','stock','narrow','jobs','full','compact','d11','d11compact','native')][string[]]$Cases=@('13','14'),[string]$Name='comparison',[int]$Warmup=6,[switch]$HighRate)
+    [ValidateSet('13','original','14','144','145','146','147','148','stock','narrow','jobs','full','compact','d11','d11compact','native')][string[]]$Cases=@('13','14'),[string]$Name='comparison',[int]$Warmup=6,[switch]$HighRate)
 $ErrorActionPreference='Stop'
 if($Name -notmatch '^[a-zA-Z0-9_-]+$' -or $Samples -lt 3 -or $Warmup -lt 1 -or $Rounds -lt 1) {throw 'Invalid run options'}
 $live=Split-Path $PSScriptRoot
@@ -60,7 +60,7 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
     & "$PSScriptRoot\Assert-GameIdle147.ps1"
     $version=if ($ver -eq '13'){'13'}else{'14'}
     $extra=@{d11='-force-d3d11';d11compact='-force-d3d11';stock='--stock-render';narrow='--narrow';jobs='-job-worker-count 3';full='--full-resolve';native='--stock-render --full-resolve'}[$ver]
-    $reference=$ver -in 'original','144' -or ($ver -eq '146' -and $Cases -contains '147') -or ($ver -eq '145' -and $Cases -contains '146')
+    $reference=($ver -eq '147' -and $Cases -contains '148') -or $ver -in 'original','144' -or ($ver -eq '146' -and $Cases -contains '147') -or ($ver -eq '145' -and $Cases -contains '146')
     $where=if($reference){Join-Path $base 'load13'}else{Join-Path $base "load$version"}
     $exe=Join-Path $where 'Bench13.exe'
     $log="$dst\$Name-$round-$mode-$ver.log"
@@ -76,12 +76,12 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
     $job=Start-Job -ArgumentList $desktop,$exe,$tail,$where,$extra,$ver -ScriptBlock {
         param($desktop,$exe,$tail,$where,$extra,$ver)
         $env:MYLG_TEST_ARGS=$extra
-        $env:MYLG_COMPACT_FACE=if($ver -in @('compact','d11compact')){'1'}elseif($ver -notin '144','145','146','147'){'0'}
-        if ($ver -in '144','145','146','147') {
+        $env:MYLG_COMPACT_FACE=if($ver -in @('compact','d11compact')){'1'}elseif($ver -notin '144','145','146','147','148'){'0'}
+        if ($ver -in '144','145','146','147','148') {
             foreach($key in 'MYLG_ORIGINAL_RENDER','MYLG_CAPTURE_COMPAT','MYLG_NO_TRAY','MYLG_COMPACT_FACE','MYLG_CAPTURE_BACKEND') {
                 [Environment]::SetEnvironmentVariable($key,$null,'Process')
             }
-            if ($ver -notin '146','147') { $env:MYLG_CAPTURE_BACKEND='python' }
+            if ($ver -notin '146','147','148') { $env:MYLG_CAPTURE_BACKEND='python' }
         }
         $env:OPENCV_OPENCL_RUNTIME='disabled'
         $env:PYTHONDONTWRITEBYTECODE='1'
@@ -98,13 +98,13 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
         $ui=Get-Process -Name Bench13 | Where-Object Path -eq $exe
         $player=Get-Process -Name MYLG | Where-Object Path -eq "$where\Build\Windows\MYLG.exe"
         if (@($ui).Count -ne 1 -or @($player).Count -ne 1) {throw "Missing or duplicate player or launcher in $where"}
-        if ($ver -in '145','146','147' -and ($ui.Modules.ModuleName -match '^(PresentationFramework|PresentationCore|wpfgfx|WindowsBase)')) {
+        if ($ver -in '145','146','147','148' -and ($ui.Modules.ModuleName -match '^(PresentationFramework|PresentationCore|wpfgfx|WindowsBase)')) {
             throw 'WPF is still loaded in the tray host.'
         }
         $python=Get-CimInstance Win32_Process -Filter "Name='python.exe'"
         $parents=@($python | Where-Object ParentProcessId -eq $ui.Id | Select-Object -ExpandProperty ProcessId)
         $workers=@($python | Where-Object ParentProcessId -in $parents | Select-Object -ExpandProperty ProcessId)
-        if ($ver -in '146','147') {
+        if ($ver -in '146','147','148') {
             $native=@(Get-CimInstance Win32_Process -Filter "Name='MYLG Capture.exe'" | Where-Object ParentProcessId -eq $ui.Id)
             if ($parents.Count -or $native.Count -ne 1) {throw 'Missing native sender or unexpected fallback'}
             $capture=Get-Process -Id $native[0].ProcessId
@@ -118,7 +118,7 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
         $groups=[ordered]@{Launcher=$ui;Player=$player;Capture=$capture}
         Start-Sleep -Seconds $Warmup
         $values=[ordered]@{Round=$round;Mode=$mode;Version=$ver;Hz=$hz;PythonPids=($capture.Id -join '+')}
-        if ($Cases -contains '147') {
+        if ($Cases -contains '147' -or $Cases -contains '148') {
             # Startup verification only, using the child process handle.
             $values.PlayerPriority=$player.PriorityClass
             $values.CapturePriority=$capture.PriorityClass -join '+'
@@ -159,7 +159,7 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
         else {throw "Test host did not exit normally, see $log"}
     }
     $fps=@()
-    if ($Cases -contains '147') {
+    if ($Cases -contains '147' -or $Cases -contains '148') {
         $ticks=[IO.File]::ReadAllLines("$log.ticks")
         $values.TrayTimerTicks=@($ticks | Where-Object { [long]$_ -ge $values.StartQpc -and [long]$_ -lt $values.EndQpc }).Count
     }
@@ -172,12 +172,12 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
     }
     if (!$fps.Count -or $count -lt $Samples*$hz*.75) {throw "Check frame rate and packets $log"}
     $logdata=Get-Content -LiteralPath $log -Raw
-    if ($ver -eq '147' -and ($logdata -notmatch 'garment crop: 14 ranges, .*active=True, savedVertices=[1-9]' -or
+    if ($ver -in '147','148' -and ($logdata -notmatch 'garment crop: 14 ranges, .*active=True, savedVertices=[1-9]' -or
         $logdata -notmatch 'garment range switches=1\b')) {throw "Unexpected or unstable garment geometry: $log"}
-    if ($logdata -notmatch "MYLG 1\.$($version[1])(\.[1-5])? portrait=") {throw "Wrong build $log"}
-    if ($ver -in '144','145','146','147') {
+    if ($logdata -notmatch "MYLG 1\.$($version[1])(\.[1-8])? portrait=") {throw "Wrong build $log"}
+    if ($ver -in '144','145','146','147','148') {
         # The published v1.4.4 runtime retained its upstream 1.4.3 log string.
-        $stamp=if($ver -eq '144'){'1.4.3'}else{'1.4.5'}
+        $stamp=if($ver -eq '144'){'1.4.3'}elseif($ver -eq '148'){'1.4.8'}else{'1.4.5'}
         if (!$logdata.Contains("MYLG $stamp portrait=") -or !$logdata.Contains('Direct3D 11.0') -or
             !$logdata.Contains('resolve=center depth=16') -or !$logdata.Contains('kGfxThreadingModeNonThreaded') -or
             !$logdata.Contains('job-worker-count value 1')) {throw "Wrong runtime flags: $log"}

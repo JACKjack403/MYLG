@@ -1,7 +1,8 @@
 """Paired Windows tracker measurements on identical BGR pixels.
 
 Stage-Bench14.ps1 must have staged portable 1.4.5 and 1.4.6 builds
-or 1.4.6 and 1.4.7 with --native-pair.
+or 1.4.7 and 1.4.8 with --native-pair.
+The native pair uses the same BelowNormal process class as the launcher.
 Each process runs the actual sender with its default inference settings. The
 Python test adapter replaces only the device reader and annotates read/send
 times. Both clocks use the same Windows performance counter. No webcam is used.
@@ -82,7 +83,7 @@ def sample(process):
 
 def benchmark(tmp, clip, hz, version, iteration, warmup, duration, native_pair=False):
     import numpy as np
-    reference = '1.4.6' if native_pair else '1.4.5'
+    reference = '1.4.7' if native_pair else '1.4.5'
     root = STAGE/('load13' if version==reference else 'load14')
     py = root/'.venv/Scripts/python.exe'
     assert (py.parent/'python312._pth').is_file(), 'Use the same portable venv for both tests'
@@ -100,7 +101,8 @@ def benchmark(tmp, clip, hz, version, iteration, warmup, duration, native_pair=F
                     '--studio','--mouth-level','4','--profile',tmp/'unused.json'])
         boot = time.perf_counter()
         with subprocess.Popen(cmd, cwd=root,env=env,stdout=out,stderr=err,stdin=subprocess.DEVNULL,
-                              creationflags=subprocess.CREATE_NO_WINDOW) as child:
+                              creationflags=subprocess.CREATE_NO_WINDOW |
+                              (subprocess.BELOW_NORMAL_PRIORITY_CLASS if native_pair else 0)) as child:
             try:
                 for i in range(n):
                     data,addr = sink.recvfrom(256)
@@ -150,7 +152,7 @@ def main():
     from test_capture145 import write_clip
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('name')
-    p.add_argument('--native-pair',action='store_true', help='Compare staged 1.4.6 and 1.4.7 native senders')
+    p.add_argument('--native-pair',action='store_true', help='Compare staged 1.4.7 and 1.4.8 native senders')
     p.add_argument('--hz',type=int,nargs='+',choices=(15,20,30,60),default=[30,60])
     p.add_argument('--rounds',type=int,default=4)
     p.add_argument('--duration',type=int,default=10)
@@ -178,7 +180,7 @@ def main():
             for r in range(1,args.rounds+1):
                 order = 1 if r%2 else -1
                 for hz in args.hz[::order]:
-                    pair = ['1.4.6','1.4.7'] if args.native_pair else ['1.4.5','1.4.6']
+                    pair = ['1.4.7','1.4.8'] if args.native_pair else ['1.4.5','1.4.6']
                     for version in pair[::order]:
                         row = benchmark(tmp,clips[hz],hz,version,r,args.warmup,args.duration,args.native_pair)
                         if writer is None:

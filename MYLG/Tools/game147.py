@@ -50,7 +50,7 @@ def analyze(name):
         writer=csv.DictWriter(dst,fieldnames=list(runs[0]))
         writer.writeheader()
         writer.writerows(runs)
-    for v in ('alone','146','147'):
+    for v in dict.fromkeys(row['Version'] for row in runs):
         batch=[row for row in runs if row['Version']==v]
         print(v, {k:round(mean(row[k] for row in batch),3) for k in data})
 

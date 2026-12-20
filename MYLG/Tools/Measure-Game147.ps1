@@ -3,7 +3,7 @@
 # and locally records only the generated MYLG window in the private fixture.
 param([Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Name,
       [ValidateRange(1,12)][int]$Rounds=4,[ValidateRange(6,18)][int]$Seconds=12,
-      [switch]$WithObs,
+      [switch]$WithObs,[switch]$Tight,
       [ValidateRange(0,31)][int]$Adapter=0,[switch]$Heavy,[switch]$Sustained,
       [ValidateSet('quality','balanced')][string]$Mode='quality')
 $ErrorActionPreference='Stop'
@@ -18,6 +18,8 @@ if ((Test-Path $frames) -or (Test-Path "$out\$Name.csv")) {throw 'Choose a new s
 if ($WithObs -and ($Seconds -gt 14 -or $Mode -ne 'quality' -or (Test-Path "$out\obs-$Name"))) {
     throw 'Use a fresh name, quality mode and 6 to 14 seconds for OBS'
 }
+if ($Tight -and !$WithObs) {throw 'Tight comparison requires -WithObs'}
+$variant=if ($Tight) {'tight'} else {'standard'}
 $exe=& "$PSScriptRoot\Game14\Build.ps1" -Session
 $preset=if ($Heavy) {'heavy'} else {'normal'}
 $continuity=if ($Sustained) {'sustained'} else {'separate'}
@@ -42,12 +44,12 @@ try {
     # The first and last segments are controls with no avatar running.
     [void](& $run)
     if ($WithObs) {
-        & "$PSScriptRoot\Measure-Obs14.ps1" -Name $Name -Rounds $Rounds -Modes quality -Warmup 4 -Seconds ($Seconds+6) -Native -CaptureHz 60 -Variants reference,standard -Workload $run
+        & "$PSScriptRoot\Measure-Obs14.ps1" -Name $Name -Rounds $Rounds -Modes quality -Warmup 4 -Seconds ($Seconds+6) -Native -CaptureHz 60 -Variants reference,$variant -Workload $run
         Import-Csv -LiteralPath "$out\obs-$Name\results.csv" | Select-Object Round,GameRun,StartQpc,EndQpc,
-            @{Name='Version';Expression={if ($_.Variant -eq 'reference') {'146'} else {'147'}}} |
+            @{Name='Version';Expression={if ($_.Variant -eq 'reference') {'147'} else {'148'}}} |
             Export-Csv -LiteralPath "$out\$Name.csv" -NoTypeInformation -NoClobber
     } else {
-        & "$PSScriptRoot\Measure-Bench14.ps1" -Name $Name -Rounds $Rounds -Modes $Mode -Warmup 3 -Samples ($Seconds+4) -HighRate:($Mode -eq 'quality') -Cases 146,147 -Workload $run
+        & "$PSScriptRoot\Measure-Bench14.ps1" -Name $Name -Rounds $Rounds -Modes $Mode -Warmup 3 -Samples ($Seconds+4) -HighRate:($Mode -eq 'quality') -Cases 147,148 -Workload $run
     }
     [void](& $run)
     $workloadProcess.StandardInput.Close()

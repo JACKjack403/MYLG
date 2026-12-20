@@ -3,7 +3,7 @@
 param(
     [ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Name='comparison',
     [ValidateSet('quality','balanced','eco','eco-narrow','extreme')][string[]]$Modes=@('balanced','quality','eco'),
-    [ValidateSet('reference','standard','narrow')][string[]]$Variants=@('standard','narrow'),
+    [ValidateSet('reference','standard','narrow','tight')][string[]]$Variants=@('standard','narrow'),
     [ValidateRange(1,20)][int]$Rounds=1,
     [ValidateRange(7,60)][int]$Seconds=12,
     [ValidateRange(2,30)][int]$Warmup=5,
@@ -114,11 +114,12 @@ function Measure-Obs14Pair([string]$Mode,[string]$Variant,[int]$Round) {
     $dir=Join-Path $out "$Round-$Mode-$Variant"
     [void](New-Item -ItemType Directory -Path $dir)
     $h=@{quality=1080;balanced=720;eco=540;extreme=384}[$Mode]
-    $w=if ($Mode -eq 'extreme'){400} elseif($Variant -eq 'narrow'){@{quality=992;balanced=672;eco=512}[$Mode]}else{[int]($h*16/9)}
+    $w=if ($Mode -eq 'extreme'){400} elseif($Variant -eq 'tight'){@{quality=952;balanced=634;eco=476}[$Mode]} elseif($Variant -eq 'narrow'){@{quality=992;balanced=672;eco=512}[$Mode]}else{[int]($h*16/9)}
     $size="$($w)x$h"
     & $python -B $helper setup $dir $w $h $Seconds $Warmup
     if ($LASTEXITCODE) {throw 'Portable configuration failed'}
     $flags="--test --mode $Mode --output-fps $OutputFps -screen-fullscreen 0 -screen-width $w -screen-height $h -logFile ""$dir\player.log"""
+    if ($Variant -eq 'tight') { $flags+=' --tight' }
     if ($Variant -eq 'narrow') { $flags+=' --narrow' }
     if ($Native) {
         $worker=Join-Path $build 'Tools\MYLG Capture.exe'
@@ -135,7 +136,8 @@ function Measure-Obs14Pair([string]$Mode,[string]$Variant,[int]$Round) {
             "-B -u ""$build\Tools\capture.py"" --video ""$pose"" --studio --hz $CaptureHz --watch-pid $($player.Id)"
         } else { "-B -u ""$helper"" drive $($player.Id)" }
         $sender=Start-Process -FilePath $worker -WorkingDirectory $build -ArgumentList $sendArgs -WindowStyle Hidden -PassThru -RedirectStandardOutput "$dir\input.log" -RedirectStandardError "$dir\input-error.log"
-        if ($Native -and $Variant -ne 'reference') {
+        # Both staged versions starting with 1.4.7 use GameScheduling.
+        if ($Native -and ($Variant -ne 'reference' -or (Test-Path "$build\Launcher\GameScheduling.cs"))) {
             [OCLive.GameScheduling]::Apply($sender,$false)
             [OCLive.GameScheduling]::Apply($player,$true)
         }
