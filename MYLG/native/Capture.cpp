@@ -263,6 +263,16 @@ void capture(const Options& o,const std::shared_ptr<Control>& ctl) {
     Video video(o.camera,o.hz,o.video);
     if (!replay) preview.report("Camera active. Face forward for calibration. Ctrl+C to stop.");
     preview.report("Target="+std::to_string(o.hz)+"Hz");
+    // A delivery can wake us while a game thread is runnable. Let Windows
+    // schedule inference at its base priority instead of boosting each wake.
+    // Leave the DirectShow producer, preview and control threads alone.
+    auto enabled=[](const wchar_t* key,const wchar_t* value) {
+        const wchar_t* flag=_wgetenv(key);
+        return flag && std::wstring_view(flag)==value;
+    };
+    if (!o.window && !o.fixedClock && !enabled(L"MYLG_GAME_PRIORITY",L"0") &&
+        !enabled(L"MYLG_GAME_PRIORITY",L"gpu") && !enabled(L"MYLG_ORIGINAL_RENDER",L"1"))
+        SetThreadPriorityBoost(GetCurrentThread(),TRUE);
     Frame frame,empty;
     Face face;
     face.scores.reserve(52);
@@ -362,7 +372,7 @@ int wmain(int argc,wchar_t** argv) {
     std::shared_ptr<mylg::Control> ctl;
     try {
         if (argc==2 && std::wstring_view(argv[1])==L"--help") {
-            std::puts("MYLG Capture 1.4.7 [--camera INDEX | --video FILE] [--hz 15|20|30|60] [--port N]\n"
+            std::puts("MYLG Capture 1.4.8 [--camera INDEX | --video FILE] [--hz 15|20|30|60] [--port N]\n"
                       "  [--profile FILE] [--mouth-level 0..8] [--studio] [--no-gaze] [--legacy]\n"
                       "  [--watch-pid PID]... [--stop-on-eof] [--preview-window HWND]\n"
                       "  Replay diagnostics only: [--trace] [--fixed-clock]");
