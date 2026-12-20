@@ -6,6 +6,7 @@ $isolate=Join-Path $PSScriptRoot 'Start-IsolatedDesktop13.ps1'
 $scenes=if ($WindowsOnly) { @('quality','balanced','eco','extreme','narrow-balanced') }
         else { @('lighting','studio','motion','expression','framing') }
 foreach ($scene in $scenes) {
+    & "$PSScriptRoot\Assert-GameIdle147.ps1"
     $mode=if ($WindowsOnly){ $scene.Split('-')[-1] } else {
         @{lighting='quality';studio='balanced';motion='eco';expression='eco';framing='extreme'}[$scene]
     }

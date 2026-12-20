@@ -6,8 +6,10 @@ Exit 0 requires identical decoded RGB pixels and exact per-frame log lines.
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import os
 import re
 
+os.environ["OPENCV_OPENCL_RUNTIME"]="disabled"
 import cv2
 import numpy as np
 

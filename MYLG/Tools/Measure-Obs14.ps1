@@ -9,7 +9,7 @@ param(
     [ValidateRange(2,30)][int]$Warmup=5,
     [ValidateSet(30,60)][int]$OutputFps=60,
     [int]$LoadPid=0,[switch]$Replay,[switch]$PrepareOnly,[switch]$IsolatedDesktop,
-    [switch]$Native,[ValidateSet(30,60)][int]$CaptureHz=30
+    [switch]$Native,[ValidateSet(30,60)][int]$CaptureHz=30,[scriptblock]$Workload
 )
 $ErrorActionPreference='Stop'
 $live=Split-Path $PSScriptRoot
@@ -32,6 +32,7 @@ if ($Warmup+$Seconds -gt 60) { throw 'Run would outlast the fixed replay or play
 if ($Replay -and !(Test-Path -LiteralPath $pose)) { throw "Missing $pose" }
 if (Test-Path -LiteralPath $out) {throw "Use a fresh -Name. Results already exist in $out"}
 if ($IsolatedDesktop) {
+    if ($Workload) { throw 'The synchronized workload requires the current desktop.' }
     $invoke=@{Name=$Name;Modes=$Modes;Variants=$Variants;Rounds=$Rounds;Seconds=$Seconds;
               Warmup=$Warmup;OutputFps=$OutputFps;LoadPid=$LoadPid;Replay=[bool]$Replay;
               Native=[bool]$Native;CaptureHz=$CaptureHz}
@@ -100,6 +101,8 @@ function Get-Obs14Sample($Processes) {
     [pscustomobject]@{Cpu=$cpu;WS=$working/1MB;Private=$commit/1MB}
 }
 function Measure-Obs14Pair([string]$Mode,[string]$Variant,[int]$Round) {
+    & "$PSScriptRoot\Assert-GameIdle147.ps1"
+    if (Get-Process obs64 -ErrorAction Ignore) { throw 'OBS is already in use' }
     if ($Mode -eq 'eco-narrow') { $Mode='eco'; $Variant='narrow' }
     if ($Mode -eq 'extreme' -and $Variant -ne 'standard') { throw 'Extreme has a single window' }
     $build=if ($Variant -eq 'reference') {Join-Path $live 'diagnostics\compare14\load13'} else {$live}
@@ -161,7 +164,8 @@ function Measure-Obs14Pair([string]$Mode,[string]$Variant,[int]$Round) {
         $result.StartQpc=[Diagnostics.Stopwatch]::GetTimestamp()
         $result.start_unix_ms=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
         $timer=[Diagnostics.Stopwatch]::StartNew()
-        Start-Sleep -Seconds ($Seconds-2)
+        if ($Workload) { $result.GameRun=& $Workload }
+        else { Start-Sleep -Seconds ($Seconds-2) }
         $duration=$timer.Elapsed.TotalSeconds
         $result.EndQpc=[Diagnostics.Stopwatch]::GetTimestamp()
         $result.end_unix_ms=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
@@ -194,6 +198,10 @@ function Measure-Obs14Pair([string]$Mode,[string]$Variant,[int]$Round) {
         }
     }
     if ($result.PlayerExitCode -ne 0) {throw "Player exit failure in $dir, code $($result.PlayerExitCode)"}
+    if ($Native -and $Variant -ne 'reference' -and
+        !(Select-String -LiteralPath "$dir\player.log" -Pattern 'garment crop: 14 ranges, .*active=True, savedVertices=[1-9]')) {
+        throw "Missing candidate Unity optimization in $dir"
+    }
     & $python -B $helper verify $dir $w $h $Seconds
     if ($LASTEXITCODE) {throw "Video validation failed $dir"}
     $video=Get-Content -LiteralPath "$dir\video.json" -Raw | ConvertFrom-Json -AsHashtable

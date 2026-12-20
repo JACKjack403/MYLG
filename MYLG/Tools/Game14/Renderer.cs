@@ -92,9 +92,11 @@ sealed unsafe class Renderer : IDisposable {
         } finally { Release(errors); Release(blob); }
     }
 
-    public Renderer(int width,int height,int preferred) {
+    public Renderer(int width,int height,int preferred,bool requireNvidia=false) {
         P adapter=Hardware(preferred);
         try {
+            if (requireNvidia && !Adapter.StartsWith(preferred+" NVIDIA ",StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Expected the selected dedicated NVIDIA adapter");
             int feature;
             Check(D3D11CreateDevice(adapter,0,P.Zero,0,P.Zero,0,7,out device,out feature,out ctx));
             if(feature<0xb000) throw new Exception("D3D feature level 11.0 required");

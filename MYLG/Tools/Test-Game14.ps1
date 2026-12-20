@@ -4,6 +4,7 @@ param([ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Name='race',
 $ErrorActionPreference='Stop'
 $live=Split-Path $PSScriptRoot
 $diag=Join-Path $live 'diagnostics\v14'
+& "$PSScriptRoot\Assert-GameIdle147.ps1"
 if(Get-Process MYLG,Bench13,Game14,obs64 -ErrorAction SilentlyContinue){throw 'Close the other test or recording first'}
 if ((Test-Path "$diag/obs-$Name") -or (Test-Path "$diag/game-$Name.csv")) {throw 'Name already in use'}
 if(!(Test-Path "$diag/Game14.exe")) { & "$PSScriptRoot/Game14/Build.ps1" }

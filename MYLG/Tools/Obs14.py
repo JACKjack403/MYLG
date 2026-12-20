@@ -3,6 +3,7 @@ import ctypes as c
 from ctypes import wintypes as wt
 import json
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -185,6 +186,7 @@ def drive(pid):
 
 
 def verify(out, width, height, seconds):
+    os.environ["OPENCV_OPENCL_RUNTIME"]="disabled"
     import cv2
     import numpy as np
     cv2.setNumThreads(1)

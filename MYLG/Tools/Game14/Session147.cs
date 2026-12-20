@@ -31,7 +31,7 @@ static class Session147
         bool sustained=args.Length>4 && args[4]=="sustained";
         int width=heavy?1920:1600, height=heavy?1080:900, samples=heavy?4:2;
         var frames=new List<Tick>(seconds*500*16);
-        using (var renderer=new Renderer(width,height,adapter))
+        using (var renderer=new Renderer(width,height,adapter,true))
         {
             Console.WriteLine("ready "+renderer.Adapter+" "+width+"x"+height+" samples="+samples+" sustained="+sustained);
             if (sustained) new Thread(Commands) { IsBackground=true }.Start();

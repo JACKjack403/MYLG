@@ -4,6 +4,7 @@ param([string]$Runtime,[ValidateSet('Native','Python','Backup','Missing','Review
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
 if ($Runtime) {
+    & "$PSScriptRoot\Assert-GameIdle147.ps1"
     $Runtime=(Resolve-Path -LiteralPath $Runtime).Path
     if (!(Test-Path -LiteralPath "$Runtime\.venv\Scripts\python312._pth")) {throw 'Expected a portable runtime'}
     if (Get-Process MYLG,Bench13 -ErrorAction SilentlyContinue) {throw 'Another player is running'}

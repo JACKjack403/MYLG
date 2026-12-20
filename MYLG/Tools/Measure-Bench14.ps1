@@ -57,6 +57,7 @@ function Get-ProcSample($items) {
     [pscustomobject]@{CPU=$cpu;RAM=$ws/1MB;Private=$commit/1MB;Threads=$threads;Writes=$writes;Cycles=$cycles}
 }
 function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
+    & "$PSScriptRoot\Assert-GameIdle147.ps1"
     $version=if ($ver -eq '13'){'13'}else{'14'}
     $extra=@{d11='-force-d3d11';d11compact='-force-d3d11';stock='--stock-render';narrow='--narrow';jobs='-job-worker-count 3';full='--full-resolve';native='--stock-render --full-resolve'}[$ver]
     $reference=$ver -in 'original','144' -or ($ver -eq '146' -and $Cases -contains '147') -or ($ver -eq '145' -and $Cases -contains '146')
@@ -171,6 +172,8 @@ function Start-CompareRun([string]$ver, [string]$mode, [int]$round) {
     }
     if (!$fps.Count -or $count -lt $Samples*$hz*.75) {throw "Check frame rate and packets $log"}
     $logdata=Get-Content -LiteralPath $log -Raw
+    if ($ver -eq '147' -and ($logdata -notmatch 'garment crop: 14 ranges, .*active=True, savedVertices=[1-9]' -or
+        $logdata -notmatch 'garment range switches=1\b')) {throw "Unexpected or unstable garment geometry: $log"}
     if ($logdata -notmatch "MYLG 1\.$($version[1])(\.[1-5])? portrait=") {throw "Wrong build $log"}
     if ($ver -in '144','145','146','147') {
         # The published v1.4.4 runtime retained its upstream 1.4.3 log string.
